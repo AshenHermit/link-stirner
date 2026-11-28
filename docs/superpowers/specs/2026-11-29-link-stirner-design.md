@@ -53,6 +53,11 @@
 - Имя файла на Desktop: `<name>.lnk`; `--name` по умолчанию равен `<id>`; `--output` может переопределить путь.
 - AppID по умолчанию: `StirLink.<id>` после санитизации; `--app-id` переопределяет.
 - Тестовый оверрайд: env `STIRLINK_HOME` подменяет `%APPDATA%\stirlink`, чтобы тесты не трогали реальные данные.
+- Бинарник собирается как **console-приложение** (обычный subsystem), чтобы `list`/`doctor`/ошибки были видны из терминала; в скрытом режиме `--launch <id>` на старте вызывается `FreeConsole()`, поэтому окно консоли от ярлыка не появляется.
+- `icon_source` при `create` нормализуется в абсолютный путь; `sync` переконвертирует иконку именно из него, независимо от cwd.
+- `remove` и перезапись существующего `.lnk` сверяют, что файл уже наш: target заканчивается на `stirlink.exe`, аргументы равны `--launch <id>`, AppID совпадает с конфигом. При несовпадении — отказ без `--force`.
+- `sync` всегда переписывает target ярлыка на `current_exe()`; после обновления WinGet пользователь запускает `stirlink sync`, `doctor` предупреждает о рассинхроне пути.
+- Поиск окна: сначала по PID запущенного процесса; если процесс уже передал команду работающему экземпляру — по exe-пути владельца окна с приоритетом недавно изменённого заголовка/foreground. Если за 15 с окно не найдено — таймаут, иконка остаётся родной; `doctor` сообщает об этом.
 
 ## Команды
 
@@ -102,13 +107,13 @@ stirlink                       # мини-TUI
 2. PE Subsystem target-файла: 2 → GUI, 3 → console.
 3. Console: запуск `C:\Windows\System32\conhost.exe <resolved-exe> <args...>`; окно принадлежит PID conhost (класс `ConsoleWindowClass`).
 4. GUI: прямой запуск `<resolved-exe> <args...>`; окно ищется по PID запущенного процесса.
-5. Опрос `EnumWindows`/`GetWindowThreadProcessId` до 15 с, пока не появится видимый top-level window с этим PID.
+5. Опрос `EnumWindows`/`GetWindowThreadProcessId` до 15 с: сначала видимый top-level window с PID запущенного процесса; если его нет (процесс передал команду работающему экземпляру), — окно, владелец которого имеет тот же путь exe, с приоритетом недавно изменённого заголовка/foreground. При таймауте иконка остаётся родной, `doctor` сообщает о проблеме.
 6. `SHGetPropertyStoreForWindow` + `IPropertyStore::SetValue`/`Commit`, четыре `PROPERTYKEY` с fmtid `9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3`:
    - pid 5 `ID` = AppID;
    - pid 2 `RelaunchCommand` = цитированная команда запуска;
    - pid 4 `RelaunchDisplayNameResource` = `name` (plain text);
    - pid 3 `RelaunchIconResource` = `<abs icon>,0`.
-7. Бинарник собран с `#![windows_subsystem = "windows"]`, поэтому сам launcher окна не показывает и завершается после п. 6.
+7. Бинарник — console-приложение; в режиме `--launch <id>` на старте вызывается `FreeConsole()`, поэтому launcher не показывает окно и завершается после п. 6.
 
 На `.lnk` дополнительно выставляется AppID через `IPropertyStore` и `SetIconLocation(icon, 0)`, `SetArguments("--launch <id>")`, `SetWorkingDirectory(dir(binary))`, `SetDescription(name)`.
 
