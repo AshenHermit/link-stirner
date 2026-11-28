@@ -74,6 +74,21 @@ test('CLI appends .lnk to output path', skip, () => {
   }
 });
 
+test('CLI --via-conhost targets conhost.exe with the app as argument', skip, () => {
+  const { dir, icon } = fixture();
+  try {
+    const output = join(dir, 'Host.lnk');
+    const r = spawnSync(process.execPath, [CLI, '--via-conhost', '--target', NOTEPAD, '--output', output, '--app-id', 'Hermit.FreshEditor.Wired', '--icon', icon, '--args', '--no-restore'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const q = p => "'" + p.replace(/'/g, "''") + "'";
+    const probe = spawnSync('powershell', ['-NoProfile', '-Command', `$s = New-Object -ComObject WScript.Shell; $l = $s.CreateShortcut(${q(output)}); $l.TargetPath + '|' + $l.Arguments`], { encoding: 'utf8' });
+    assert.match(probe.stdout, /conhost\.exe\|/i);
+    assert.match(probe.stdout, /notepad\.exe --no-restore/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('CLI exits 1 when PowerShell is unavailable', skip, () => {
   const { dir, icon } = fixture();
   try {

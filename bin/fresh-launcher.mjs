@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs, validate } from '../src/args.mjs';
 import { writeShortcut } from '../src/writer.mjs';
 
@@ -15,6 +15,7 @@ Flags:
   --icon     .ico file used for the shortcut icon
   --cwd      working directory
   --args     arguments passed to the executable (until "--" or next flag)
+  --via-conhost  run via conhost.exe to bypass Windows Terminal and get a separate taskbar button
   --help     show this message
 `;
 
@@ -33,6 +34,12 @@ try {
       opts.output += '.lnk';
     }
     validate(opts);
+    if (opts.viaConhost) {
+      const launchTarget = opts.target;
+      const quote = value => (/\s/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
+      opts.target = join(process.env.WINDIR || 'C:\\Windows', 'System32', 'conhost.exe');
+      opts.args = [quote(launchTarget), ...opts.args];
+    }
     writeShortcut(opts);
     console.log(`Created ${opts.output}`);
   }

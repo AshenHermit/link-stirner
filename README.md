@@ -26,6 +26,8 @@ node bin/fresh-launcher.mjs --help
 --icon     .ico file used for the shortcut icon (required)
 --cwd      working directory
 --args     arguments passed to the executable (until "--" or the next flag)
+--via-conhost  run via conhost.exe; bypasses Windows Terminal so the window
+               gets its own taskbar button
 --help     show usage
 ```
 
@@ -41,12 +43,13 @@ node bin/fresh-launcher.mjs `
   --app-id Hermit.FreshEditor.Wired `
   --icon "C:\Users\hermit\webdev\BlockNote\docs\app\favicon.ico" `
   --cwd "C:\Users\hermit\webdev\Wired" `
-  --args --no-restore
+  --args --no-restore `
+  --via-conhost
 ```
 
 This produces `C:\Users\hermit\Desktop\Wired.lnk` with:
 
-- target: `fresh.exe`
+- target: `conhost.exe`, with `fresh.exe --no-restore` as arguments
 - working directory: `C:\Users\hermit\webdev\Wired`
 - argument: `--no-restore` (no daemon attach, no restored buffers)
 - icon: the supplied `.ico`
@@ -54,10 +57,16 @@ This produces `C:\Users\hermit\Desktop\Wired.lnk` with:
 
 ## Notes
 
-- The AppID on the shortcut is what Windows uses to give the launched window its
-  own taskbar button. If `fresh` still groups with other console windows, the
-  window itself may be overriding its AppID — setting it at window level via
-  `SHGetPropertyStoreForWindow` is a separate follow-up, out of scope here.
+- Windows 11 hosts console apps as tabs inside `WindowsTerminal.exe`. A shortcut
+  AppID on `fresh.exe` cannot separate the button then: the top-level window
+  belongs to Terminal, so `fresh` groups with PowerShell tabs. `--via-conhost`
+  targets `conhost.exe` instead, giving a standalone `ConsoleWindowClass` window
+  owned by `fresh.exe` and a separate taskbar button with the shortcut's AppID.
+- AppID must be set on the shortcut; do not edit the generated `.lnk` with
+  `WScript.Shell` afterwards — saving it can strip the AppID property. Regenerate
+  with this CLI instead.
+- Setting the AppID at window level via `SHGetPropertyStoreForWindow` is a
+  separate follow-up, out of scope here.
 - Task managers that group by process image name (e.g. Dispatcher grouping
   `powershell.exe`) are unaffected by AppID; that is a separate concern.
 - No native dependencies. Shortcut writing uses PowerShell COM (`WScript.Shell`

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-const KNOWN = new Set(['--target', '--output', '--app-id', '--icon', '--cwd', '--args', '--help']);
+const KNOWN = new Set(['--target', '--output', '--app-id', '--icon', '--cwd', '--args', '--help', '--via-conhost']);
 
 const KEYS = {
   '--target': 'target',
@@ -11,10 +11,14 @@ const KEYS = {
 };
 
 export function parseArgs(argv) {
-  const opts = { target: '', args: [], output: '', appId: '', icon: '', cwd: '', help: false };
+  const opts = { target: '', args: [], output: '', appId: '', icon: '', cwd: '', help: false, viaConhost: false };
 
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
+    if (flag === '--via-conhost') {
+      opts.viaConhost = true;
+      continue;
+    }
     if (flag === '--help' || flag === '-h') {
       opts.help = true;
       continue;
