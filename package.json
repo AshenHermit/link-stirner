@@ -1,0 +1,9 @@
+{
+  "name": "fresh-launcher-cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": { "fresh-launcher": "bin/fresh-launcher.mjs" },
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "license": "MIT"
+}
