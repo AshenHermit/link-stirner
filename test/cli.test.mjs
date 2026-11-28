@@ -94,12 +94,12 @@ test('CLI --cmd resolves exe, splits args, forces conhost, defaults output to De
   const desktop = join(process.env.USERPROFILE || homedir(), 'Desktop', 'fresh.lnk');
   const existed = existsSync(desktop);
   try {
-    const r = spawnSync(process.execPath, [CLI, '--cmd', 'fresh.exe ./ -a', '--cwd', 'C:\\Users\\hermit\\webdev\\Wired', '--icon', icon, '--app-id', 'Hermit.FreshEditor.Wired'], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [CLI, '--cmd', 'fresh.exe --restore', '--cwd', 'C:\\Users\\hermit\\webdev\\Wired', '--icon', icon, '--app-id', 'Hermit.FreshEditor.Wired'], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     const q = p => "'" + p.replace(/'/g, "''") + "'";
     const probe = spawnSync('powershell', ['-NoProfile', '-Command', `$s = New-Object -ComObject WScript.Shell; $l = $s.CreateShortcut(${q(desktop)}); $l.TargetPath + '|' + $l.Arguments`], { encoding: 'utf8' });
     assert.match(probe.stdout, /conhost\.exe\|/i);
-    assert.match(probe.stdout, /fresh\.exe \.\/ -a/i);
+    assert.match(probe.stdout, /fresh\.exe --restore/i);
   } finally {
     if (!existed) rmSync(desktop, { force: true });
   }

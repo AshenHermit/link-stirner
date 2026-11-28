@@ -64,14 +64,16 @@ This produces `C:\Users\hermit\Desktop\Wired.lnk` with:
 ## One-command launcher (recommended)
 
 ```powershell
-pnpm make:launcher --cmd "fresh.exe ./ -a" `
+pnpm make:launcher --cmd "fresh.exe --restore" `
   --cwd "C:\Users\hermit\webdev\Wired" `
   --icon "C:/Users/hermit/links-icons/wired_fresh_icon.ico" `
   --app-id "Hermit.FreshEditor.Wired"
 ```
 
-`fresh.exe` resolves via PATH; `./ -a` become the program's arguments;
-`--via-conhost` is automatic. Creates `C:\Users\hermit\Desktop\fresh.lnk`
+`fresh.exe` resolves via PATH; `--restore` becomes the program's argument;
+`--via-conhost` is automatic. Do not use `-a` here: it attaches to a daemon
+inside Windows Terminal and yields raw ANSI in a standalone console.
+Creates `C:\Users\hermit\Desktop\fresh.lnk`
 unless `--output` is given.
 
 ## Notes
