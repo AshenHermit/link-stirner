@@ -25,6 +25,12 @@ test('resolveExe finds fresh.exe via PATH', () => {
   assert.equal(isAbsolute(p), true);
 });
 
+test('resolveExe prefers Code.exe over VS Code bin wrappers', () => {
+  const p = resolveExe('code');
+  assert.match(p, /Code\.exe$/i);
+  assert.equal(isAbsolute(p), true);
+});
+
 test('resolveExe throws clear error on miss', () => {
   assert.throws(() => resolveExe('no-such-exe-xyz.exe'), /Could not resolve executable: no-such-exe-xyz\.exe/);
 });

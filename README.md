@@ -76,6 +76,22 @@ inside Windows Terminal and yields raw ANSI in a standalone console.
 Creates `C:\Users\hermit\Desktop\fresh.lnk`
 unless `--output` is given.
 
+## Example: VS Code on `Wired`
+
+```powershell
+pnpm make:launcher --cmd "code C:\Users\hermit\webdev\Wired" `
+  --output "C:\Users\hermit\Desktop\Code Wired.lnk" `
+  --icon "C:\Users\hermit\links-icons\wired_fresh_icon.ico" `
+  --app-id "Hermit.VSCode.Wired"
+```
+
+`code` resolves to the real `Code.exe`: the extensionless `bin\code` script and
+the `code.cmd` wrapper cannot be launched by `conhost.exe`, so the resolver
+skips them and finds `Code.exe` next to `bin\`. Verified: VS Code opens `Wired`
+with this shortcut. VS Code sets its own window AppID
+(`Microsoft.VisualStudioCode`), so `--app-id` does not change its taskbar button;
+its button is already separate from terminal windows.
+
 ## Notes
 
 - Windows 11 hosts console apps as tabs inside `WindowsTerminal.exe`. A shortcut
