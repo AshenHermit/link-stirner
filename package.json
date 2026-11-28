@@ -4,6 +4,10 @@
   "type": "module",
   "bin": { "fresh-launcher": "bin/fresh-launcher.mjs" },
   "engines": { "node": ">=20" },
-  "scripts": { "test": "node --test" },
+  "scripts": { 
+      "test": "node --test",
+      "make": "node bin/fresh-launcher.mjs",
+      "make:launcher": "node bin/fresh-launcher.mjs" 
+  },
   "license": "MIT"
 }

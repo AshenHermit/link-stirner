@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, extname, join, resolve } from 'node:path';
 import { parseArgs, validate } from '../src/args.mjs';
+import { tokenize, resolveExe } from '../src/cmd.mjs';
 import { writeShortcut } from '../src/writer.mjs';
 
 const usage = `fresh-launcher — create a Windows shortcut with a custom icon and AppUserModelID
@@ -15,8 +17,11 @@ Flags:
   --icon     .ico file used for the shortcut icon
   --cwd      working directory
   --args     arguments passed to the executable (until "--" or next flag)
+  --cmd      "<exe> [args...]"; resolves exe via PATH, sets args, forces --via-conhost
   --via-conhost  run via conhost.exe to bypass Windows Terminal and get a separate taskbar button
   --help     show this message
+
+With --cmd, --output defaults to %USERPROFILE%\Desktop\<exe-name>.lnk.
 `;
 
 try {
@@ -27,8 +32,19 @@ try {
     if (process.platform !== 'win32') {
       throw new Error('fresh-launcher supports Windows only');
     }
+    if (opts.cmd) {
+      const [exe, ...rest] = tokenize(opts.cmd);
+      if (!exe) throw new Error('--cmd needs an executable');
+      opts.target = resolveExe(exe);
+      opts.args = rest;
+      opts.viaConhost = true;
+    }
     for (const key of ['target', 'output', 'icon', 'cwd']) {
       if (opts[key]) opts[key] = resolve(opts[key]);
+    }
+    if (!opts.output) {
+      const base = basename(opts.target, extname(opts.target));
+      opts.output = join(process.env.USERPROFILE || homedir(), 'Desktop', base + '.lnk');
     }
     if (opts.output && !opts.output.toLowerCase().endsWith('.lnk')) {
       opts.output += '.lnk';

@@ -26,9 +26,13 @@ node bin/fresh-launcher.mjs --help
 --icon     .ico file used for the shortcut icon (required)
 --cwd      working directory
 --args     arguments passed to the executable (until "--" or the next flag)
+--cmd      "<exe> [args...]"; resolves exe via PATH, sets args, forces --via-conhost
 --via-conhost  run via conhost.exe; bypasses Windows Terminal so the window
                gets its own taskbar button
 --help     show usage
+
+With `--cmd`, `--output` defaults to `%USERPROFILE%\Desktop\<exe-name>.lnk`
+(e.g. `fresh.lnk`). `--cmd` wins over `--target`/`--args`.
 ```
 
 AppUserModelID must be at most 128 characters, contain no spaces, and match
@@ -47,6 +51,8 @@ node bin/fresh-launcher.mjs `
   --via-conhost
 ```
 
+pnpm make --target "fresh.exe" --output "C:\Users\hermit\Desktop\Wired.lnk" --app-id Hermit.FreshEditor.Wired --icon "C:\Users\hermit\webdev\BlockNote\docs\app\favicon.ico" --cwd "C:\Users\hermit\webdev\Wired" --via-conhost --args "./ -a"
+
 This produces `C:\Users\hermit\Desktop\Wired.lnk` with:
 
 - target: `conhost.exe`, with `fresh.exe --no-restore` as arguments
@@ -54,6 +60,19 @@ This produces `C:\Users\hermit\Desktop\Wired.lnk` with:
 - argument: `--no-restore` (no daemon attach, no restored buffers)
 - icon: the supplied `.ico`
 - `System.AppUserModel.ID` = `Hermit.FreshEditor.Wired`
+
+## One-command launcher (recommended)
+
+```powershell
+pnpm make:launcher --cmd "fresh.exe ./ -a" `
+  --cwd "C:\Users\hermit\webdev\Wired" `
+  --icon "C:/Users/hermit/links-icons/wired_fresh_icon.ico" `
+  --app-id "Hermit.FreshEditor.Wired"
+```
+
+`fresh.exe` resolves via PATH; `./ -a` become the program's arguments;
+`--via-conhost` is automatic. Creates `C:\Users\hermit\Desktop\fresh.lnk`
+unless `--output` is given.
 
 ## Notes
 

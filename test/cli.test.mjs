@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const NOTEPAD = 'C:\\Windows\\System32\\notepad.exe';
@@ -84,6 +84,37 @@ test('CLI --via-conhost targets conhost.exe with the app as argument', skip, () 
     const probe = spawnSync('powershell', ['-NoProfile', '-Command', `$s = New-Object -ComObject WScript.Shell; $l = $s.CreateShortcut(${q(output)}); $l.TargetPath + '|' + $l.Arguments`], { encoding: 'utf8' });
     assert.match(probe.stdout, /conhost\.exe\|/i);
     assert.match(probe.stdout, /notepad\.exe --no-restore/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CLI --cmd resolves exe, splits args, forces conhost, defaults output to Desktop', skip, () => {
+  const { icon } = fixture();
+  const desktop = join(process.env.USERPROFILE || homedir(), 'Desktop', 'fresh.lnk');
+  const existed = existsSync(desktop);
+  try {
+    const r = spawnSync(process.execPath, [CLI, '--cmd', 'fresh.exe ./ -a', '--cwd', 'C:\\Users\\hermit\\webdev\\Wired', '--icon', icon, '--app-id', 'Hermit.FreshEditor.Wired'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const q = p => "'" + p.replace(/'/g, "''") + "'";
+    const probe = spawnSync('powershell', ['-NoProfile', '-Command', `$s = New-Object -ComObject WScript.Shell; $l = $s.CreateShortcut(${q(desktop)}); $l.TargetPath + '|' + $l.Arguments`], { encoding: 'utf8' });
+    assert.match(probe.stdout, /conhost\.exe\|/i);
+    assert.match(probe.stdout, /fresh\.exe \.\/ -a/i);
+  } finally {
+    if (!existed) rmSync(desktop, { force: true });
+  }
+});
+
+test('CLI --cmd with explicit --target: --cmd wins', skip, () => {
+  const { dir, icon } = fixture();
+  try {
+    const output = join(dir, 'CmdWins.lnk');
+    const r = spawnSync(process.execPath, [CLI, '--cmd', 'notepad.exe --x', '--target', NOTEPAD, '--output', output, '--icon', icon, '--app-id', 'Hermit.F.Wired'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const q = p => "'" + p.replace(/'/g, "''") + "'";
+    const probe = spawnSync('powershell', ['-NoProfile', '-Command', `$s = New-Object -ComObject WScript.Shell; $l = $s.CreateShortcut(${q(output)}); $l.TargetPath + '|' + $l.Arguments`], { encoding: 'utf8' });
+    assert.match(probe.stdout, /conhost\.exe\|/i);
+    assert.match(probe.stdout, /notepad\.exe --x/i);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
