@@ -20,3 +20,25 @@ test('validate rejects appid without dot', () => {
 test('validate rejects too-long appid', () => {
   assert.throws(() => validate({ appId: 'A'.repeat(129) }), /128/);
 });
+
+test('parseArgs -- terminates --args and resumes flag parsing', () => {
+  const o = parseArgs(['--args', '--no-restore', '--', '--target', 'C:/f.exe']);
+  assert.deepEqual(o.args, ['--no-restore']);
+  assert.equal(o.target, 'C:/f.exe');
+});
+
+test('validate requires target', () => {
+  assert.throws(() => validate({ target: '', output: 'W.lnk', appId: 'Hermit.F.Wired', icon: process.execPath }), /--target/);
+});
+
+test('validate requires output', () => {
+  assert.throws(() => validate({ target: process.execPath, output: '', appId: 'Hermit.F.Wired', icon: process.execPath }), /--output/);
+});
+
+test('validate requires app-id', () => {
+  assert.throws(() => validate({ target: process.execPath, output: 'W.lnk', appId: '', icon: process.execPath }), /--app-id/);
+});
+
+test('validate requires icon', () => {
+  assert.throws(() => validate({ target: process.execPath, output: 'W.lnk', appId: 'Hermit.F.Wired', icon: '' }), /--icon/);
+});

@@ -43,6 +43,13 @@ test('writeShortcut injectable exec receives powershell command', () => {
   assert.match(call.args[3], /TargetPath/);
 });
 
+test('writeShortcut propagates exec failures', () => {
+  assert.throws(
+    () => writeShortcut({ target: 'C:/f.exe' }, () => { throw new Error('powershell failed'); }),
+    /powershell failed/
+  );
+});
+
 test('writeShortcut writes AppID into real .lnk (Windows smoke)', { skip: process.platform !== 'win32' }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'fl-test-'));
   const icon = join(dir, 'a.ico');
