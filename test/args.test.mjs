@@ -21,6 +21,11 @@ test('validate rejects too-long appid', () => {
   assert.throws(() => validate({ appId: 'A'.repeat(129) }), /128/);
 });
 
+test('parseArgs reads --cmd', () => {
+  const o = parseArgs(['--cmd', 'fresh.exe ./ -a']);
+  assert.equal(o.cmd, 'fresh.exe ./ -a');
+});
+
 test('parseArgs reads --via-conhost', () => {
   const o = parseArgs(['--via-conhost', '--target', 'C:/f.exe']);
   assert.equal(o.viaConhost, true);
