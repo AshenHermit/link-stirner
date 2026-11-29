@@ -1,12 +1,14 @@
 //! Command implementations shared by the CLI and the interactive TUI.
 
 pub mod create;
+pub mod sync;
 
 use std::fmt;
 
 use crate::config::ConfigError;
 use crate::icon::IconError;
 use crate::resolve::ResolveError;
+use crate::shortcut::ShortcutError;
 
 /// Errors returned by command implementations.
 #[derive(Debug)]
@@ -19,6 +21,8 @@ pub enum CmdError {
     Icon(IconError),
     /// Executable resolution failure.
     Resolve(ResolveError),
+    /// Desktop shortcut failure.
+    Shortcut(ShortcutError),
 }
 
 impl fmt::Display for CmdError {
@@ -28,6 +32,7 @@ impl fmt::Display for CmdError {
             Self::Config(err) => write!(f, "{err}"),
             Self::Icon(err) => write!(f, "{err}"),
             Self::Resolve(err) => write!(f, "{err}"),
+            Self::Shortcut(err) => write!(f, "{err}"),
         }
     }
 }
@@ -38,6 +43,7 @@ impl std::error::Error for CmdError {
             Self::Config(err) => Some(err),
             Self::Icon(err) => Some(err),
             Self::Resolve(err) => Some(err),
+            Self::Shortcut(err) => Some(err),
             Self::Invalid(_) => None,
         }
     }
@@ -58,5 +64,11 @@ impl From<IconError> for CmdError {
 impl From<ResolveError> for CmdError {
     fn from(err: ResolveError) -> Self {
         Self::Resolve(err)
+    }
+}
+
+impl From<ShortcutError> for CmdError {
+    fn from(err: ShortcutError) -> Self {
+        Self::Shortcut(err)
     }
 }

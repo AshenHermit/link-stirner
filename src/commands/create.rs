@@ -1,11 +1,13 @@
-//! `create` command: validate inputs, prepare the icon, resolve the exe and
-//! persist a link config. Desktop shortcut writing lands in a later task.
+//! `create` command: validate inputs, prepare the icon, resolve the exe,
+//! persist a link config and write the Desktop shortcut.
 
 use std::path::PathBuf;
 
 use crate::cli::{Args, Command};
 use crate::commands::CmdError;
 use crate::config::{self, Link};
+#[cfg(windows)]
+use crate::shortcut;
 use crate::{icon, resolve};
 
 /// Parsed inputs for a create operation, usable from CLI and TUI alike.
@@ -161,6 +163,10 @@ pub fn run(params: CreateParams) -> Result<(), CmdError> {
         created_at: chrono::Utc::now().to_rfc3339(),
     };
     config::save(&link, params.force)?;
+    // On non-Windows the shortcut writer is a stub; skip it so config tests
+    // stay portable. Windows always writes the .lnk as part of create.
+    #[cfg(windows)]
+    shortcut::create_or_replace(&link)?;
     Ok(())
 }
 
