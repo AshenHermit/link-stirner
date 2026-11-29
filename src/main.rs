@@ -8,6 +8,15 @@ use stirlink::shortcut;
 
 fn main() -> ExitCode {
     let cli = parse_args();
+    // Hidden `--launch` mode is only ever started from a shortcut. Detach
+    // from the console Explorer allocated for the CUI launcher so no blank
+    // window flashes and no child process inherits visible std handles.
+    #[cfg(windows)]
+    if matches!(cli.command, Command::Launch { .. }) {
+        unsafe {
+            let _ = windows::Win32::System::Console::FreeConsole();
+        }
+    }
     let result = match cli.command {
         command @ Command::Create { .. } => {
             stirlink::commands::create::run(CreateParams::from(command))

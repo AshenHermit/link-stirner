@@ -204,7 +204,7 @@ pub fn create_or_replace_in_with_target(
     Ok(path)
 }
 
-/// Rename a `.lnk` to `desired`, adding ` (2)`, ` (3)`… before the extension
+/// Rename a `.lnk` to `desired`, adding ` (2)`, ` (3)`вЂ¦ before the extension
 /// when the target already exists. Returns the actual destination path.
 ///
 /// Renaming (instead of write-new + delete-old) lets the shell keep the
@@ -475,6 +475,13 @@ fn write_shell_link(
             shell_link
                 .SetWorkingDirectory(&cwd_w)
                 .map_err(com_err("SetWorkingDirectory"))?;
+            // The launcher is a console binary, so Explorer allocates a
+            // console for every .lnk launch. Hide it: the hidden `--launch`
+            // mode has no user-facing output, and a visible blank window (or
+            // a GUI child's log) looks like an extra app on the taskbar.
+            shell_link
+                .SetShowCmd(windows::Win32::UI::WindowsAndMessaging::SW_HIDE)
+                .map_err(com_err("SetShowCmd"))?;
 
             // AppUserModelID makes Windows group the shortcut with the app's
             // windows (set on those windows by the `--launch` mode).

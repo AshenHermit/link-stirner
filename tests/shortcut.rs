@@ -90,6 +90,26 @@ fn rename_shortcut_avoids_collision() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+#[cfg(windows)]
+#[test]
+fn shortcut_hides_launcher_console() {
+    let fixture = TempInstallFixture::new();
+    let path = stirlink::shortcut::create_or_replace_in_with_target(
+        &link("hide-console", "Hide Console"),
+        &fixture.install_dir,
+        &fixture.source,
+    )
+    .unwrap();
+    // ShowCommand lives at byte 60 of the ShellLink header. Read the saved
+    // bytes rather than a COM getter: callers only care what Explorer sees.
+    let bytes = std::fs::read(&path).unwrap();
+    let show = i32::from_le_bytes(bytes[60..64].try_into().unwrap());
+    assert_eq!(
+        show, 0,
+        "shortcut must launch the console app hidden (SW_HIDE)"
+    );
+}
+
 #[test]
 fn installed_exe_path_is_fixed() {
     let p = stirlink::shortcut::installed_exe();
