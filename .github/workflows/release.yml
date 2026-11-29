@@ -12,6 +12,7 @@ jobs:
     runs-on: windows-latest
     env:
       WINGET_PAT: ${{ secrets.WINGET_PAT }}
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -60,3 +61,14 @@ jobs:
             --urls $env:RELEASE_URL `
             --submit `
             --token $env:WINGET_PAT
+
+      - name: Publish to npm
+        if: ${{ env.NPM_TOKEN != '' }}
+        shell: pwsh
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          $semver = '${{ github.ref_name }}' -replace '^v'
+          npm version --no-git-tag-version $semver
+          Copy-Item -LiteralPath 'target\x86_64-pc-windows-msvc\release\stirlink.exe' -Destination 'stirlink.exe'
+          npm publish --access public
