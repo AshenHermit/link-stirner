@@ -119,9 +119,11 @@ stirlink create dev-tools --name "Dev Tools" --icon .\tools.png --exec cmd --arg
 
 `--via-conhost` launches console apps (for example `fresh.exe`) through
 `conhost.exe`, giving them a dedicated `ConsoleWindowClass` window and their own
-taskbar button instead of grouping with other consoles. The launch mode stamps
-the identity twice with a short delay because some apps reset their AppID during
-startup. GUI apps (like VS Code) do not need this flag.
+taskbar button instead of grouping with other consoles. The launch mode picks
+the real window (skipping the zero-sized `PseudoConsoleWindow` placeholder) and
+re-stamps the identity repeatedly for several seconds, because apps like Fresh
+clear their AppID during an extended startup. GUI apps (like VS Code) do not need
+this flag.
 
 ### Editing links
 

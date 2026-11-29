@@ -66,17 +66,24 @@ fn conhost_command(exe: &str, args: &str) -> String {
     }
 }
 
-/// Stamp twice with a delay: some apps (notably Fresh) set their own AppID
-/// after their window appears, overwriting the first stamp. The second pass
-/// wins once the app has finished its own initialization.
-fn stamp_with_retry<S, W>(stamp: S, wait: W) -> Result<(), CmdError>
+/// Keep re-stamping for a few seconds: some apps (notably Fresh) reset their
+/// AppID well after their window appears, overwriting early stamps. A short
+/// bounded retry loop wins once the app has finished its own initialization.
+const STAMP_ATTEMPTS: usize = 16;
+const STAMP_RETRY_DELAY_MS: u64 = 500;
+
+fn stamp_with_retry<S, W>(stamp: S, mut wait: W) -> Result<(), CmdError>
 where
     S: Fn() -> Result<(), CmdError>,
-    W: Fn(),
+    W: FnMut(u64),
 {
-    stamp()?;
-    wait();
-    stamp()
+    for attempt in 0..STAMP_ATTEMPTS {
+        if attempt > 0 {
+            wait(STAMP_RETRY_DELAY_MS);
+        }
+        stamp()?;
+    }
+    Ok(())
 }
 
 /// Launch a configured link and tag its main window.
@@ -87,6 +94,9 @@ pub fn run(id: &str) -> Result<(), CmdError> {
 
     let hwnd = find_window(pid, &exe, link.window_match.as_deref(), WINDOW_TIMEOUT_MS)
         .map_err(CmdError::from)?;
+    if std::env::var_os("STIRLINK_DEBUG").is_some() {
+        eprintln!("stirlink: root_pid={pid} exe={exe:?} hwnd={hwnd}");
+    }
 
     let command = relaunch_command(&link.id)?;
     stamp_with_retry(
@@ -94,7 +104,7 @@ pub fn run(id: &str) -> Result<(), CmdError> {
             set_taskbar_identity(hwnd, &link.app_id, &link.icon, &command, &link.name)
                 .map_err(CmdError::from)
         },
-        || std::thread::sleep(std::time::Duration::from_millis(1500)),
+        |ms| std::thread::sleep(std::time::Duration::from_millis(ms)),
     )
 }
 
@@ -218,22 +228,23 @@ mod tests {
     }
 
     #[test]
-    fn stamp_with_retry_applies_twice_after_delay() {
-        use std::cell::Cell;
+    fn stamp_with_retry_keeps_overriding_until_app_settles() {
+        use std::cell::{Cell, RefCell};
         let stamps = Cell::new(0);
-        let sleeps = Cell::new(0);
+        let sleeps = RefCell::new(Vec::new());
         let stamp = || {
             stamps.set(stamps.get() + 1);
             Ok(())
         };
-        let sleep = || sleeps.set(sleeps.get() + 1);
+        let sleep = |ms: u64| sleeps.borrow_mut().push(ms);
         stamp_with_retry(stamp, sleep).unwrap();
         assert_eq!(
             stamps.get(),
-            2,
-            "second stamp must override app-side AppID reset"
+            16,
+            "Fresh can reset its AppID for several seconds after the window appears"
         );
-        assert_eq!(sleeps.get(), 1);
+        assert_eq!(sleeps.borrow().len(), 15, "one wait between each stamp");
+        assert!(sleeps.borrow().iter().all(|&ms| ms == 500));
     }
 
     #[test]

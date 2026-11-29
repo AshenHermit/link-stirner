@@ -35,6 +35,37 @@ impl std::error::Error for WindowError {}
 /// One row of the fake/parent process tree: `(pid, parent_pid, image, title)`.
 pub type ProcessEntry = (u32, u32, String, String);
 
+/// Is `pid` a (transitive) child of `root_pid` in the process snapshot?
+/// Pure and testable; independent of image name, so an unrelated instance of
+/// the same executable is never mistaken for the process we launched.
+pub fn is_descendant(entries: &[ProcessEntry], pid: u32, root_pid: u32) -> bool {
+    if pid == root_pid {
+        return false;
+    }
+    let mut ancestor = entries
+        .iter()
+        .find(|&&(p, _, _, _)| p == pid)
+        .map(|&(_, parent, _, _)| parent)
+        .unwrap_or(0);
+    let mut seen = 0usize;
+    while ancestor != 0 && seen <= entries.len() {
+        if ancestor == root_pid {
+            return true;
+        }
+        let next = entries
+            .iter()
+            .find(|&&(p, _, _, _)| p == ancestor)
+            .map(|&(_, parent, _, _)| parent)
+            .unwrap_or(0);
+        if next == ancestor || next == 0 {
+            break;
+        }
+        ancestor = next;
+        seen += 1;
+    }
+    false
+}
+
 /// Pure, testable candidate selection.
 ///
 /// A candidate is a window-owning pid that is a descendant of `root_pid`
@@ -51,31 +82,11 @@ pub fn match_candidates(
     let mut result = Vec::new();
     let needle = hint.unwrap_or("").to_ascii_lowercase();
 
-    for &(pid, parent, ref image, ref title) in entries {
+    for &(pid, _, ref image, ref title) in entries {
         if pid == root_pid {
             continue;
         }
-        // Walk ancestors to see whether this pid descends from the root.
-        let mut ancestor = parent;
-        let mut descendant = false;
-        let mut seen = 0usize;
-        while ancestor != 0 && seen <= entries.len() {
-            if ancestor == root_pid {
-                descendant = true;
-                break;
-            }
-            let next = entries
-                .iter()
-                .find(|&&(p, _, _, _)| p == ancestor)
-                .map(|&(_, pp, _, _)| pp)
-                .unwrap_or(0);
-            if next == ancestor || next == 0 {
-                break;
-            }
-            ancestor = next;
-            seen += 1;
-        }
-
+        let descendant = is_descendant(entries, pid, root_pid);
         let same_exe = image.eq_ignore_ascii_case(exe) && !exe.is_empty();
         if !descendant && !same_exe {
             continue;
@@ -118,7 +129,7 @@ pub fn set_taskbar_identity(
 
 #[cfg(windows)]
 mod win {
-    use super::{match_candidates, ProcessEntry, WindowError};
+    use super::{is_descendant, ProcessEntry, WindowError};
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
@@ -235,6 +246,77 @@ mod win {
         area: i64,
     }
 
+    #[derive(Clone, Copy)]
+    struct WindowCandidate {
+        hwnd: HWND,
+        area: i64,
+        descendant: bool,
+        same_image: bool,
+    }
+
+    /// Prefer a window owned by a descendant of the launched process. The
+    /// same-image fallback exists only for reparented processes; using it as
+    /// an equal candidate would let an unrelated instance of the same exe
+    /// (often a larger, older window) steal the stamp.
+    fn choose_window(candidates: &[WindowCandidate]) -> Option<usize> {
+        let best_descendant = candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.descendant && c.area > 0)
+            .max_by_key(|(_, c)| c.area)
+            .map(|(i, _)| i);
+        if best_descendant.is_some() {
+            return best_descendant;
+        }
+        candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.same_image && c.area > 0)
+            .max_by_key(|(_, c)| c.area)
+            .map(|(i, _)| i)
+    }
+
+    #[cfg(test)]
+    mod win_tests {
+        use super::{choose_window, WindowCandidate};
+        use windows::Win32::Foundation::HWND;
+
+        fn candidate(area: i64, descendant: bool, same_image: bool) -> WindowCandidate {
+            WindowCandidate {
+                hwnd: HWND(std::ptr::null_mut()),
+                area,
+                descendant,
+                same_image,
+            }
+        }
+
+        #[test]
+        fn descendant_window_wins_over_larger_same_image_window() {
+            let candidates = [
+                candidate(100, true, true),
+                candidate(900, false, true),
+                candidate(200, true, true),
+            ];
+            assert_eq!(choose_window(&candidates), Some(2));
+        }
+
+        #[test]
+        fn same_image_fallback_used_when_no_descendant_exists() {
+            let candidates = [candidate(100, false, true), candidate(900, false, true)];
+            assert_eq!(choose_window(&candidates), Some(1));
+        }
+
+        #[test]
+        fn zero_area_placeholder_is_ignored() {
+            // conhost/fresh briefly shows a `PseudoConsoleWindow` with a
+            // 0x0 rect before the real console window is mapped. Stamping it
+            // is useless and prematurely stops discovery.
+            let candidates = [candidate(0, true, true), candidate(900, false, true)];
+            assert_eq!(choose_window(&candidates), Some(1));
+            assert_eq!(choose_window(&[candidate(0, true, true)]), None);
+        }
+    }
+
     /// Collect all visible top-level windows with owning pid and area.
     fn visible_windows() -> Result<Vec<(u32, WindowInfo)>, WindowError> {
         struct Ctx {
@@ -293,12 +375,18 @@ mod win {
 
         loop {
             let entries = process_entries()?;
-            let candidates = match_candidates(&entries, pid, &exe, None);
-            let candidate_set: std::collections::HashSet<u32> = candidates.into_iter().collect();
+            // Keep ancestry separate from same-image processes: otherwise an
+            // older, larger window from another instance of the same exe can
+            // steal the taskbar stamp.
+            let descendant_set: std::collections::HashSet<u32> = entries
+                .iter()
+                .filter(|&&(candidate, _, _, _)| is_descendant(&entries, candidate, pid))
+                .map(|&(candidate, _, _, _)| candidate)
+                .collect();
 
-            let mut best: Option<WindowInfo> = None;
+            let mut candidates_for_window: Vec<WindowCandidate> = Vec::new();
             for (owner, info) in visible_windows()? {
-                let descendant = candidate_set.contains(&owner);
+                let descendant = descendant_set.contains(&owner);
                 let same_image = process_image_path(owner)
                     .map(|p| {
                         p.to_string_lossy()
@@ -316,14 +404,16 @@ mod win {
                         continue;
                     }
                 }
-                let keep = best.as_ref().map(|b| info.area > b.area).unwrap_or(true);
-                if keep {
-                    best = Some(info);
-                }
+                candidates_for_window.push(WindowCandidate {
+                    hwnd: info.hwnd,
+                    area: info.area,
+                    descendant,
+                    same_image,
+                });
             }
 
-            if let Some(best) = best {
-                return Ok(best.hwnd.0 as isize);
+            if let Some(index) = choose_window(&candidates_for_window) {
+                return Ok(candidates_for_window[index].hwnd.0 as isize);
             }
             if Instant::now() >= deadline {
                 return Err(WindowError::NotFound(format!(
@@ -412,3 +502,20 @@ mod win {
 
 #[cfg(windows)]
 pub use win::{find_window, set_taskbar_identity};
+
+#[cfg(test)]
+mod tests {
+    use super::{is_descendant, ProcessEntry};
+
+    #[test]
+    fn descendant_excludes_unrelated_same_image_process() {
+        let entries: Vec<ProcessEntry> = vec![
+            (100, 0, "stirlink.exe".into(), String::new()),
+            (200, 100, "conhost.exe".into(), String::new()),
+            (300, 200, "fresh.exe".into(), String::new()),
+            (400, 0, "fresh.exe".into(), String::new()),
+        ];
+        assert!(is_descendant(&entries, 300, 100));
+        assert!(!is_descendant(&entries, 400, 100));
+    }
+}
