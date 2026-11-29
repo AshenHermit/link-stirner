@@ -277,7 +277,12 @@ mod win {
             candidates
                 .iter()
                 .enumerate()
-                .filter(|(_, c)| tier(c) && c.area > 0)
+                // A window present before this launch belongs to a previous
+                // link. Stamping it steals the first link's taskbar identity
+                // and leaves this launch's window unstamped. Only the window
+                // created by this launch (new, or owned by a descendant) is
+                // eligible, even when its title matches the hint.
+                .filter(|(_, c)| (c.is_new || c.descendant) && tier(c) && c.area > 0)
                 // A title/class hint is stronger than "new", which is
                 // stronger than raw size. Size alone let an unrelated,
                 // maximized VS Code window steal the stamp.
@@ -351,9 +356,34 @@ mod win {
         }
 
         #[test]
-        fn same_image_fallback_used_when_no_descendant_exists() {
-            let candidates = [candidate(100, false, true), candidate(900, false, true)];
+        fn same_image_fallback_used_for_new_window_when_no_descendant_exists() {
+            // A reparented process is still identifiable by image, but only
+            // among windows that appeared after this launch.
+            let candidates = [
+                candidate_flags(100, false, true, true, false),
+                candidate_flags(900, false, true, true, false),
+            ];
             assert_eq!(choose_window(&candidates), Some(1));
+        }
+
+        #[test]
+        fn preexisting_window_is_never_stamped_even_if_hint_matches() {
+            // Two links launch the same console app. The second launch must
+            // stamp the window it just created, never an already-open window
+            // whose title happens to match the link's hint: restamping the
+            // old window removes the first link's taskbar icon and leaves the
+            // new window unstamped.
+            let candidates = [
+                candidate_flags(515_367, false, true, false, true),
+                candidate_flags(515_367, true, true, true, false),
+            ];
+            assert_eq!(choose_window(&candidates), Some(1));
+            // No new window at all: discovery must keep waiting, not grab an
+            // old one that was present before the launch.
+            assert_eq!(
+                choose_window(&[candidate_flags(515_367, false, true, false, true)]),
+                None
+            );
         }
 
         #[test]
@@ -361,7 +391,10 @@ mod win {
             // conhost/fresh briefly shows a `PseudoConsoleWindow` with a
             // 0x0 rect before the real console window is mapped. Stamping it
             // is useless and prematurely stops discovery.
-            let candidates = [candidate(0, true, true), candidate(900, false, true)];
+            let candidates = [
+                candidate(0, true, true),
+                candidate_flags(900, false, true, true, false),
+            ];
             assert_eq!(choose_window(&candidates), Some(1));
             assert_eq!(choose_window(&[candidate(0, true, true)]), None);
         }
@@ -479,6 +512,22 @@ mod win {
                 candidates_for_window.retain(|c| c.hint_match);
             }
 
+            if std::env::var_os("STIRLINK_DEBUG").is_some() {
+                eprintln!(
+                    "stirlink: candidates: {:?}",
+                    candidates_for_window
+                        .iter()
+                        .map(|c| (
+                            c.hwnd.0 as isize,
+                            c.descendant,
+                            c.same_image,
+                            c.is_new,
+                            c.hint_match,
+                            c.area
+                        ))
+                        .collect::<Vec<_>>()
+                );
+            }
             if let Some(index) = choose_window(&candidates_for_window) {
                 return Ok(candidates_for_window[index].hwnd.0 as isize);
             }
