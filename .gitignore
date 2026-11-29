@@ -4,3 +4,5 @@ node_modules/
 example
 .desloppify
 scorecard.png
+/docs/assets/tmp/
+*.blend1
