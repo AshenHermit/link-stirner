@@ -82,8 +82,8 @@ pub fn prepare(src: &Path, id: &str) -> Result<PathBuf, IconError> {
             .resize_exact(size, size, image::imageops::FilterType::Lanczos3)
             .to_rgba8();
         let icon = ico::IconImage::from_rgba_data(size, size, resized.into_raw());
-        let entry =
-            ico::IconDirEntry::encode(&icon).map_err(|err| IconError::Image(err.to_string()))?;
+        let entry = ico::IconDirEntry::encode_as_png(&icon)
+            .map_err(|err| IconError::Image(err.to_string()))?;
         dir.add_entry(entry);
     }
 

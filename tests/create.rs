@@ -157,6 +157,47 @@ fn create_rejects_empty_args() {
 }
 
 #[test]
+fn png_to_multi_ico_has_six_png_entries_at_expected_sizes() {
+    let _guard = env_lock();
+    let appdata = appdata_unlocked();
+
+    // Odd source dimensions; every generated entry must still be square and
+    // PNG-encoded (ico reserves PNG payloads for Vista+ icon entries).
+    let mut rgba = image::RgbaImage::new(37, 19);
+    for (x, y, pixel) in rgba.enumerate_pixels_mut() {
+        *pixel = image::Rgba([(x * 7) as u8, (y * 13) as u8, 200, 255]);
+    }
+    let source = appdata.join("odd-size-source.png");
+    rgba.save_with_format(&source, image::ImageFormat::Png)
+        .unwrap();
+
+    let cached = stirlink::icon::prepare(&source, "png-to-multi-ico").unwrap();
+    let dir = ico::IconDir::read(std::fs::File::open(&cached).unwrap()).unwrap();
+    let entries = dir.entries();
+    assert_eq!(
+        entries.len(),
+        6,
+        "expected 6 icon entries, got {}",
+        entries.len()
+    );
+
+    let sizes: Vec<(u32, u32)> = entries
+        .iter()
+        .map(|entry| (entry.width(), entry.height()))
+        .collect();
+    assert_eq!(
+        sizes,
+        [(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+    );
+
+    for (index, entry) in entries.iter().enumerate() {
+        assert!(entry.is_png(), "entry {index} must be PNG-encoded");
+        let decoded = entry.decode().unwrap();
+        assert_eq!((decoded.width(), decoded.height()), sizes[index]);
+    }
+}
+
+#[test]
 fn create_uses_derived_pascal_case_app_id() {
     let _guard = env_lock();
     let appdata = appdata_unlocked();
