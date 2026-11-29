@@ -2,7 +2,7 @@
   "name": "@ashenhermit/link-stirner",
   "version": "0.5.0",
   "description": "Windows CLI that creates named desktop launchers with a custom taskbar icon",
-  "bin": { "stirlink": "./stirlink.exe" },
+  "bin": { "stirlink": "stirlink.exe" },
   "os": ["win32"],
   "cpu": ["x64"],
   "files": ["stirlink.exe", "README.md", "scripts/fix-npm-shim.js"],
@@ -14,7 +14,7 @@
     "build:release": "cargo build --release --target x86_64-pc-windows-msvc",
     "test": "cargo test"
   },
-  "repository": { "type": "git", "url": "https://github.com/AshenHermit/link-stirner.git" },
+  "repository": { "type": "git", "url": "git+https://github.com/AshenHermit/link-stirner.git" },
   "license": "MIT",
   "publishConfig": { "access": "public" }
 }
