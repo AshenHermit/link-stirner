@@ -26,6 +26,24 @@ fn parses_create_with_all_flags() {
 }
 
 #[test]
+fn parses_create_via_conhost_flag() {
+    let cli = stirlink::cli::parse_from(vec![
+        "stirlink",
+        "create",
+        "fresh-personal",
+        "--exec",
+        "fresh",
+        "--args",
+        "--restore",
+        "--via-conhost",
+    ]);
+    match cli.command {
+        stirlink::cli::Command::Create { via_conhost, .. } => assert!(via_conhost),
+        _ => panic!("expected Create"),
+    }
+}
+
+#[test]
 fn parses_bare_invocation_as_none() {
     assert!(matches!(
         stirlink::cli::parse_from(vec!["stirlink"]).command,

@@ -14,6 +14,7 @@ fn link(id: &str, name: &str) -> Link {
         args: String::new(),
         cwd: None,
         app_id: "Hermit.Test".to_string(),
+        via_conhost: false,
         window_match: None,
         created_at: "2026-01-01".to_string(),
     }

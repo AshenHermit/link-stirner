@@ -20,6 +20,11 @@ pub struct Link {
     pub args: String,
     pub cwd: Option<PathBuf>,
     pub app_id: String,
+    /// When true, launch through conhost.exe so a console app gets its own
+    /// `ConsoleWindowClass` window and taskbar button. Defaults to false for
+    /// GUI apps (e.g. VS Code).
+    #[serde(default)]
+    pub via_conhost: bool,
     /// Optional window-title hint for focus matching; absent in legacy configs.
     #[serde(default)]
     pub window_match: Option<String>,

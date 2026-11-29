@@ -20,6 +20,8 @@ pub struct CreateParams {
     pub args: String,
     pub cwd: Option<PathBuf>,
     pub force: bool,
+    /// Launch through `conhost.exe` in a dedicated console window.
+    pub via_conhost: bool,
     /// Explicit AppUserModel ID; derived from `id` when absent.
     pub app_id: Option<String>,
 }
@@ -36,6 +38,7 @@ impl CreateParams {
             args: String::new(),
             cwd: None,
             force: false,
+            via_conhost: false,
             app_id: None,
         }
     }
@@ -87,6 +90,7 @@ impl From<Command> for CreateParams {
                 args,
                 cwd,
                 force,
+                via_conhost,
             } => Self {
                 id,
                 name,
@@ -95,6 +99,7 @@ impl From<Command> for CreateParams {
                 args,
                 cwd,
                 force,
+                via_conhost,
                 app_id: None,
             },
             _ => panic!("CreateParams::from requires Command::Create"),
@@ -159,6 +164,7 @@ pub fn run(params: CreateParams) -> Result<(), CmdError> {
         args: params.args,
         cwd: params.cwd,
         app_id,
+        via_conhost: params.via_conhost,
         window_match: None,
         created_at: chrono::Utc::now().to_rfc3339(),
     };

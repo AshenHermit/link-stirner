@@ -31,6 +31,7 @@ fn sample_link(id: &str) -> Link {
         args: "C:\\Projects\\Work".to_string(),
         cwd: Some(PathBuf::from("C:\\Projects\\Work")),
         app_id: "Stirlink.VscodeWork".to_string(),
+        via_conhost: false,
         window_match: None,
         created_at: "2026-11-29T00:00:00Z".to_string(),
     }

@@ -22,12 +22,15 @@ pub enum Command {
         icon: Option<PathBuf>,
         #[arg(long, default_value = "")]
         exec: String,
-        #[arg(long, default_value = "")]
+        #[arg(long, default_value = "", allow_hyphen_values = true)]
         args: String,
         #[arg(long)]
         cwd: Option<PathBuf>,
         #[arg(long)]
         force: bool,
+        /// Launch the app in its own conhost.exe window (console apps).
+        #[arg(long)]
+        via_conhost: bool,
     },
     /// Remove an existing link.
     Remove { id: String },

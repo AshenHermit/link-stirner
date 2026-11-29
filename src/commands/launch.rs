@@ -53,24 +53,49 @@ fn relaunch_command(id: &str) -> Result<String, WindowError> {
     ))
 }
 
+/// Build the command line that starts a console application in its own
+/// `conhost.exe` window. The app path is quoted as argv[0]; the remaining args
+/// are forwarded verbatim, so a `--restore` workload stays intact.
+fn conhost_command(exe: &str, args: &str) -> String {
+    const CONHOST: &str = r"C:\Windows\System32\conhost.exe";
+    let app = quote_windows_arg(exe);
+    if args.is_empty() {
+        format!("{} {}", quote_windows_arg(CONHOST), app)
+    } else {
+        format!("{} {} {}", quote_windows_arg(CONHOST), app, args)
+    }
+}
+
+/// Stamp twice with a delay: some apps (notably Fresh) set their own AppID
+/// after their window appears, overwriting the first stamp. The second pass
+/// wins once the app has finished its own initialization.
+fn stamp_with_retry<S, W>(stamp: S, wait: W) -> Result<(), CmdError>
+where
+    S: Fn() -> Result<(), CmdError>,
+    W: Fn(),
+{
+    stamp()?;
+    wait();
+    stamp()
+}
+
 /// Launch a configured link and tag its main window.
 pub fn run(id: &str) -> Result<(), CmdError> {
     let link = config::load(id)?;
     let exe = resolve_exe(&link.exec)?;
-    let pid = spawn(&exe, &link.args, link.cwd.as_deref())?;
+    let pid = spawn(&exe, &link.args, link.cwd.as_deref(), link.via_conhost)?;
 
     let hwnd = find_window(pid, &exe, link.window_match.as_deref(), WINDOW_TIMEOUT_MS)
         .map_err(CmdError::from)?;
 
-    set_taskbar_identity(
-        hwnd,
-        &link.app_id,
-        &link.icon,
-        &relaunch_command(&link.id)?,
-        &link.name,
+    let command = relaunch_command(&link.id)?;
+    stamp_with_retry(
+        || {
+            set_taskbar_identity(hwnd, &link.app_id, &link.icon, &command, &link.name)
+                .map_err(CmdError::from)
+        },
+        || std::thread::sleep(std::time::Duration::from_millis(1500)),
     )
-    .map_err(CmdError::from)?;
-    Ok(())
 }
 
 /// Relaunch command used when stamping a window already owned by a running
@@ -81,30 +106,42 @@ fn command_for_test(id: &str) -> Result<String, WindowError> {
 }
 
 #[cfg(not(windows))]
-fn spawn(_exe: &Path, _args: &str, _cwd: Option<&Path>) -> Result<u32, CmdError> {
+fn spawn(
+    _exe: &Path,
+    _args: &str,
+    _cwd: Option<&Path>,
+    _via_conhost: bool,
+) -> Result<u32, CmdError> {
     Err(CmdError::Window(WindowError::System(
         "launching applications requires Windows".to_string(),
     )))
 }
 
 #[cfg(windows)]
-fn spawn(exe: &Path, args: &str, cwd: Option<&Path>) -> Result<u32, CmdError> {
+fn spawn(exe: &Path, args: &str, cwd: Option<&Path>, via_conhost: bool) -> Result<u32, CmdError> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{
         CreateProcessW, PROCESS_INFORMATION, STARTF_USESHOWWINDOW, STARTUPINFOW,
     };
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOW;
 
-    // lpApplicationName stays the resolved exe; lpCommandLine still needs the
-    // exe quoted so paths containing spaces are parsed as one argument.
-    let command = if args.is_empty() {
+    // Console apps must start under conhost.exe to own a separate
+    // ConsoleWindowClass window; GUI apps keep the direct launch path.
+    let application = if via_conhost {
+        Path::new(r"C:\Windows\System32\conhost.exe")
+    } else {
+        exe
+    };
+    let command = if via_conhost {
+        conhost_command(&exe.to_string_lossy(), args)
+    } else if args.is_empty() {
         quote_windows_arg(&exe.to_string_lossy())
     } else {
         format!("{} {}", quote_windows_arg(&exe.to_string_lossy()), args)
     };
     let mut command_wide: Vec<u16> = command.encode_utf16().chain(std::iter::once(0)).collect();
 
-    let exe_wide: Vec<u16> = exe
+    let exe_wide: Vec<u16> = application
         .to_string_lossy()
         .encode_utf16()
         .chain(std::iter::once(0))
@@ -158,7 +195,7 @@ fn spawn(exe: &Path, args: &str, cwd: Option<&Path>) -> Result<u32, CmdError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{command_for_test, quote_windows_arg};
+    use super::{command_for_test, conhost_command, quote_windows_arg, stamp_with_retry};
     use crate::commands::CmdError;
 
     #[test]
@@ -177,6 +214,37 @@ mod tests {
                 "\"C:\\Users\\Jane Doe\\AppData\\Local\\stirlink\\stirlink.exe\" --launch "
             ),
             "{expected}"
+        );
+    }
+
+    #[test]
+    fn stamp_with_retry_applies_twice_after_delay() {
+        use std::cell::Cell;
+        let stamps = Cell::new(0);
+        let sleeps = Cell::new(0);
+        let stamp = || {
+            stamps.set(stamps.get() + 1);
+            Ok(())
+        };
+        let sleep = || sleeps.set(sleeps.get() + 1);
+        stamp_with_retry(stamp, sleep).unwrap();
+        assert_eq!(
+            stamps.get(),
+            2,
+            "second stamp must override app-side AppID reset"
+        );
+        assert_eq!(sleeps.get(), 1);
+    }
+
+    #[test]
+    fn conhost_command_wraps_app_with_full_args() {
+        let command = conhost_command(
+            r"C:\Tools\fresh.exe",
+            r#"C:\Users\hermit\webdev\Wired --restore"#,
+        );
+        assert_eq!(
+            command,
+            r#""C:\Windows\System32\conhost.exe" "C:\Tools\fresh.exe" C:\Users\hermit\webdev\Wired --restore"#
         );
     }
 

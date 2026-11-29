@@ -96,7 +96,7 @@ stirlink doctor
 
 | Command | Description |
 | --- | --- |
-| `create <id>` | Write `%APPDATA%\stirlink\links\<id>.json` and the Desktop `.lnk` in one step. Flags: `--name`, `--icon`, `--exec`, `--args`, `--cwd`, `--force`. |
+| `create <id>` | Write `%APPDATA%\stirlink\links\<id>.json` and the Desktop `.lnk` in one step. Flags: `--name`, `--icon`, `--exec`, `--args`, `--cwd`, `--force`, `--via-conhost`. |
 | `remove <id>` | Delete a link config, cached icon, and Desktop shortcut. Idempotent. |
 | `edit <id>` | Change `name`, `icon`, `exec`, `args`, or `cwd` of an existing link. |
 | `list` | Show all configured links as an aligned table. |
@@ -116,6 +116,12 @@ All of `--name`, `--icon`, `--exec`, and `--args` are required for `create`; the
 ```powershell
 stirlink create dev-tools --name "Dev Tools" --icon .\tools.png --exec cmd --args "/k cd C:\Tools" --cwd C:\Tools --force
 ```
+
+`--via-conhost` launches console apps (for example `fresh.exe`) through
+`conhost.exe`, giving them a dedicated `ConsoleWindowClass` window and their own
+taskbar button instead of grouping with other consoles. The launch mode stamps
+the identity twice with a short delay because some apps reset their AppID during
+startup. GUI apps (like VS Code) do not need this flag.
 
 ### Editing links
 
@@ -151,7 +157,7 @@ The prompts collect input and call the same command functions as the CLI, so bot
 
 | Path | Contents |
 | --- | --- |
-| `%APPDATA%\stirlink\links\<id>.json` | One config per link (`id`, `name`, `icon`, `exec`, `args`, `cwd`, `app_id`, `window_match`, `created_at`). |
+| `%APPDATA%\stirlink\links\<id>.json` | One config per link (`id`, `name`, `icon`, `exec`, `args`, `cwd`, `app_id`, `via_conhost`, `window_match`, `created_at`). |
 | `%APPDATA%\stirlink\icons\<id>.ico` | Cached icon prepared from the source image. |
 | `%LOCALAPPDATA%\stirlink\stirlink.exe` | Fixed install location targeted by every shortcut. |
 | `%USERPROFILE%\Desktop\<name> (<id>).lnk` | Shortcut: display name in the filename, id in parentheses for uniqueness. |
