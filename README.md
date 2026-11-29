@@ -66,7 +66,14 @@ Existing `.ico` files are copied verbatim.
 
 ## Development
 
+Requires Rust with the `x86_64-pc-windows-msvc` target. pnpm scripts wrap cargo:
+
 ```powershell
-cargo build --release
-cargo test
+pnpm dev                     # cargo run -- (add args after --, e.g. pnpm dev -- doctor)
+pnpm build:debug             # cargo build
+pnpm build:release           # cargo build --release --target x86_64-pc-windows-msvc
+pnpm test                    # cargo test
 ```
+
+Or run cargo directly. The old Node CLI was removed; its README is preserved at
+[docs/legacy-fresh-launcher.md](docs/legacy-fresh-launcher.md).
