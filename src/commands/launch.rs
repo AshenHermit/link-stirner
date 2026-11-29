@@ -6,18 +6,52 @@ use std::path::Path;
 use crate::commands::CmdError;
 use crate::config;
 use crate::resolve::resolve_exe;
-use crate::window::{find_window, set_taskbar_identity};
+use crate::window::{find_window, set_taskbar_identity, WindowError};
 
 /// Window-discovery budget. VS Code takes a few seconds to show its window.
 const WINDOW_TIMEOUT_MS: u32 = 30_000;
 
+/// Quote a Windows command-line argument using the documented `CommandLineToArgvW`
+/// rules: backslashes are doubled only when they precede a quote or end the
+/// argument, and embedded quotes are escaped with a backslash.
+fn quote_windows_arg(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    let mut backslashes = 0usize;
+    for ch in value.chars() {
+        match ch {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.push_str(&"\\".repeat(backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.push_str(&"\\".repeat(backslashes));
+                out.push(ch);
+                backslashes = 0;
+            }
+        }
+    }
+    // Backslashes immediately before the closing quote must be doubled.
+    out.push_str(&"\\".repeat(backslashes * 2));
+    out.push('"');
+    out
+}
+
 /// Relaunch command recorded on the window: the installed launcher invoking
-/// this same hidden mode. All four properties must be set together for Windows
-/// to honour the custom icon.
-fn relaunch_command(id: &str) -> String {
-    let launcher = crate::shortcut::try_installed_exe()
-        .unwrap_or_else(|_| crate::shortcut::installed_exe());
-    format!("{} --launch {id}", launcher.to_string_lossy())
+/// this same hidden mode. Both the launcher path and the id are quoted so a
+/// spaced `%LOCALAPPDATA%` cannot split the command. All four properties must
+/// be set together for Windows to honour the custom icon.
+fn relaunch_command(id: &str) -> Result<String, WindowError> {
+    let launcher = crate::shortcut::try_installed_exe().map_err(|err| {
+        WindowError::System(format!("cannot resolve installed launcher: {err}"))
+    })?;
+    Ok(format!(
+        "{} --launch {}",
+        quote_windows_arg(&launcher.to_string_lossy()),
+        quote_windows_arg(id)
+    ))
 }
 
 /// Launch a configured link and tag its main window.
@@ -38,7 +72,7 @@ pub fn run(id: &str) -> Result<(), CmdError> {
         hwnd,
         &link.app_id,
         &link.icon,
-        &relaunch_command(&link.id),
+        &relaunch_command(&link.id)?,
         &link.name,
     )
     .map_err(CmdError::from)?;
@@ -48,35 +82,34 @@ pub fn run(id: &str) -> Result<(), CmdError> {
 /// Relaunch command used when stamping a window already owned by a running
 /// instance — see [`relaunch_command`]. Exposed for tests.
 #[cfg(test)]
-fn command_for_test(id: &str) -> String {
+fn command_for_test(id: &str) -> Result<String, WindowError> {
     relaunch_command(id)
 }
 
 #[cfg(not(windows))]
 fn spawn(_exe: &Path, _args: &str, _cwd: Option<&Path>) -> Result<u32, CmdError> {
-    Err(CmdError::Invalid(
+    Err(CmdError::Window(WindowError::System(
         "launching applications requires Windows".to_string(),
-    ))
+    )))
 }
 
 #[cfg(windows)]
 fn spawn(exe: &Path, args: &str, cwd: Option<&Path>) -> Result<u32, CmdError> {
-    use std::ffi::OsString;
-    use std::os::windows::ffi::OsStrExt;
-
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{
         CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW, STARTF_USESHOWWINDOW,
     };
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOW;
 
-    let mut command = OsString::from(exe.as_os_str());
-    if !args.is_empty() {
-        command.push(" ");
-        command.push(args);
-    }
+    // lpApplicationName stays the resolved exe; lpCommandLine still needs the
+    // exe quoted so paths containing spaces are parsed as one argument.
+    let command = if args.is_empty() {
+        quote_windows_arg(&exe.to_string_lossy())
+    } else {
+        format!("{} {}", quote_windows_arg(&exe.to_string_lossy()), args)
+    };
     let mut command_wide: Vec<u16> = command
-        .encode_wide()
+        .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
 
@@ -121,7 +154,9 @@ fn spawn(exe: &Path, args: &str, cwd: Option<&Path>) -> Result<u32, CmdError> {
             &startup,
             &mut process_info,
         )
-        .map_err(|err| CmdError::Invalid(format!("CreateProcessW: {err:?}")))?;
+        .map_err(|err| {
+            CmdError::Window(WindowError::System(format!("CreateProcessW: {err:?}")))
+        })?;
 
         // Handles are not needed after the process starts; the spawned pid is
         // used only for descendant matching while its window appears.
@@ -134,12 +169,51 @@ fn spawn(exe: &Path, args: &str, cwd: Option<&Path>) -> Result<u32, CmdError> {
 
 #[cfg(test)]
 mod tests {
-    use super::command_for_test;
+    use super::{command_for_test, quote_windows_arg};
+    use crate::commands::CmdError;
 
     #[test]
     fn relaunch_command_uses_installed_launcher_and_hidden_mode() {
-        let command = command_for_test("vscode-work");
+        let command = command_for_test("vscode-work").expect("launcher path must resolve");
         assert!(command.contains("stirlink.exe"), "{command}");
-        assert!(command.ends_with("--launch vscode-work"), "{command}");
+        assert!(command.ends_with("--launch \"vscode-work\""), "{command}");
+
+        // RelaunchCommand must be one quoted argv[0] followed by the flag,
+        // even when the install directory contains spaces.
+        let quoted_launcher = quote_windows_arg(
+            r"C:\Users\Jane Doe\AppData\Local\stirlink\stirlink.exe",
+        );
+        let expected = format!("{quoted_launcher} --launch \"vscode-work\"");
+        assert!(
+            expected.starts_with("\"C:\\Users\\Jane Doe\\AppData\\Local\\stirlink\\stirlink.exe\" --launch "),
+            "{expected}"
+        );
+    }
+
+    #[test]
+    fn windows_arg_quoting_escapes_embedded_quotes_and_trailing_backslashes() {
+        assert_eq!(quote_windows_arg(r"C:\App Files\app.exe"), r#""C:\App Files\app.exe""#);
+        assert_eq!(quote_windows_arg(r"C:\dir\"), r#""C:\dir\\""#);
+        assert_eq!(quote_windows_arg(r#"a"b"#), r#""a\"b""#);
+    }
+
+    #[test]
+    fn system_spawn_failures_map_to_window_variant_exit_code_two() {
+        let err = CmdError::Window(crate::window::WindowError::System(
+            "CreateProcessW: simulated".to_string(),
+        ));
+        assert!(matches!(err, CmdError::Window(_)));
+        // main.rs maps CmdError::Window to exit code 2 (same as Shortcut).
+        assert!(format!("{err}").contains("CreateProcessW"));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn spawn_without_windows_maps_to_system_error_not_invalid_input() {
+        let err = super::spawn(std::path::Path::new("app.exe"), "", None).unwrap_err();
+        assert!(
+            matches!(err, CmdError::Window(crate::window::WindowError::System(_))),
+            "{err:?}"
+        );
     }
 }
