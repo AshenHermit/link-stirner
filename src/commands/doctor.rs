@@ -4,7 +4,7 @@
 //! returns the structured report and accepts an explicit Desktop directory so
 //! tests never touch the real Desktop.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::commands::CmdError;
 use crate::config;
@@ -30,9 +30,27 @@ pub fn run() -> Result<DoctorReport, CmdError> {
 }
 
 /// Run health checks against `desktop` without printing.
+///
+/// An unavailable install directory is not fatal: the executable and icon
+/// checks still run, and target verification is skipped with a warning.
 pub fn run_with_desktop(desktop: &Path) -> Result<DoctorReport, CmdError> {
+    let installed = match shortcut::try_installed_exe() {
+        Ok(path) => Some(path),
+        Err(err) => {
+            eprintln!("warning: cannot verify shortcut targets: {err}");
+            None
+        }
+    };
+    run_with_installed(desktop, installed)
+}
+
+/// Health-check seam with an injectable installed-launcher path. `None`
+/// disables target comparison without aborting the rest of the report.
+pub fn run_with_installed(
+    desktop: &Path,
+    installed: Option<PathBuf>,
+) -> Result<DoctorReport, CmdError> {
     let links = config::list()?;
-    let installed = shortcut::try_installed_exe()?;
     let mut report = DoctorReport {
         total: links.len(),
         ..DoctorReport::default()
@@ -49,9 +67,11 @@ pub fn run_with_desktop(desktop: &Path) -> Result<DoctorReport, CmdError> {
         let lnk = shortcut::shortcut_path(link, desktop);
         if !lnk.is_file() {
             report.missing_shortcut.push(link.id.clone());
-        } else {
+        } else if let Some(installed) = &installed {
             match shortcut::read_target(&lnk) {
-                Ok(target) if target != installed => report.stale_target.push(link.id.clone()),
+                Ok(target) if !same_path(&target, installed) => {
+                    report.stale_target.push(link.id.clone())
+                }
                 Ok(_) => {}
                 Err(err) => {
                     // An unreadable .lnk is a broken shortcut, not a system
@@ -63,6 +83,23 @@ pub fn run_with_desktop(desktop: &Path) -> Result<DoctorReport, CmdError> {
         }
     }
     Ok(report)
+}
+
+/// Compare two launcher paths using Windows path semantics: case-insensitive,
+/// ignoring a `\\?\` verbatim prefix. Exact equality is used elsewhere.
+#[cfg(windows)]
+fn same_path(a: &Path, b: &Path) -> bool {
+    fn normalize(path: &Path) -> String {
+        let text = path.to_string_lossy();
+        let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+        text.replace('/', "\\").to_ascii_lowercase()
+    }
+    normalize(a) == normalize(b)
+}
+
+#[cfg(not(windows))]
+fn same_path(a: &Path, b: &Path) -> bool {
+    a == b
 }
 
 /// Print one line per check with ✓/✗ and a short summary.

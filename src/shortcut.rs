@@ -136,8 +136,9 @@ pub fn install_exe_to(from: &Path, install_dir: &Path) -> Result<PathBuf, Shortc
 
 /// Sanitize a display name into a safe `.lnk` filename component.
 ///
-/// Public so `remove` and `doctor` can locate the same file the writer
-/// creates without duplicating the sanitization rules.
+/// Kept for display-name cleanup and legacy callers. Shortcut files are keyed
+/// by link id (see [`shortcut_path`]) so distinct links can never collide
+/// merely because their display names sanitize to the same text.
 pub fn shortcut_filename(name: &str) -> String {
     let clean: String = name
         .chars()
@@ -155,9 +156,15 @@ pub fn shortcut_filename(name: &str) -> String {
     }
 }
 
-/// `.lnk` path for `link` inside `desktop`, using the writer's sanitizer.
+/// `.lnk` path for `link` inside `desktop`.
+///
+/// The filename comes from the link id, not the display name: ids are already
+/// restricted to `[a-z0-9-]+` by [`crate::config::validate_id`], so they are
+/// filesystem-safe, unique per link, and stable across renames. The `.lnk`
+/// already targets `--launch <id>`, so id-based naming keeps file and target
+/// coupled to the same identity.
 pub fn shortcut_path(link: &Link, desktop: &Path) -> PathBuf {
-    desktop.join(format!("{}.lnk", shortcut_filename(&link.name)))
+    desktop.join(format!("{}.lnk", link.id))
 }
 
 /// Create (or overwrite) the Desktop `.lnk` for `link`, returning its path.
@@ -193,18 +200,22 @@ pub fn read_target(path: &Path) -> Result<PathBuf, ShortcutError> {
     use std::os::windows::ffi::OsStringExt;
 
     use windows::core::{Interface, HSTRING};
+    use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER,
         COINIT_APARTMENTTHREADED, STGM,
     };
-    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink, SLGP_RAWPATH};
 
     // SAFETY: COM must be initialized on this thread before any COM call.
+    // S_OK means we own initialization; S_FALSE and RPC_E_CHANGED_MODE mean
+    // COM was already usable on this thread, so calls may proceed but must
+    // not be balanced with CoUninitialize.
     let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    if hr.is_err() {
+    let own_init = hr == windows::core::HRESULT(0);
+    if !hr.is_ok() && hr != RPC_E_CHANGED_MODE {
         return Err(ShortcutError::Com(format!("CoInitializeEx: {hr:?}")));
     }
-    let own_init = hr == windows::core::HRESULT(0);
 
     let result = (|| -> Result<PathBuf, ShortcutError> {
         // SAFETY: standard in-process ShellLink coclass instantiation.
@@ -220,7 +231,9 @@ pub fn read_target(path: &Path) -> Result<PathBuf, ShortcutError> {
             .map_err(|err| ShortcutError::Com(format!("IPersistFile::Load: {err:?}")))?;
         let mut buf = [0u16; 32768];
         // SAFETY: buffer is large enough and remains alive for the call.
-        unsafe { shell_link.GetPath(&mut buf, std::ptr::null_mut(), 0) }
+        // SLGP_RAWPATH avoids resolving the target through the shell, which
+        // can rewrite relative/environment paths and cause false stale reports.
+        unsafe { shell_link.GetPath(&mut buf, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32) }
             .map_err(|err| ShortcutError::Com(format!("IShellLinkW::GetPath: {err:?}")))?;
         let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
         Ok(PathBuf::from(std::ffi::OsString::from_wide(&buf[..end])))

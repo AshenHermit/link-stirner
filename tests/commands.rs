@@ -182,12 +182,11 @@ fn edit_updates_name_and_rewrites_shortcut() {
     assert_eq!(updated.app_id, link.app_id);
     assert_eq!(updated.created_at, link.created_at);
 
-    // Shortcut file is named after the new display name using the shared
-    // sanitizer, and the old one is gone.
+    // Shortcut filename is keyed by id, so a rename keeps the same .lnk.
     let old = stirlink::shortcut::shortcut_path(&link, &fixture.desktop());
     let expected = stirlink::shortcut::shortcut_path(&updated, &fixture.desktop());
-    assert_ne!(old, expected);
-    assert!(!old.exists());
+    assert_eq!(old, expected);
+    assert_eq!(old.file_name().unwrap(), "edit-me.lnk");
     assert!(
         expected.is_file(),
         "missing rewritten shortcut: {}",
@@ -231,7 +230,8 @@ fn edit_rejects_unresolvable_exec_without_mutating_config() {
 
     let changes = EditParams::new().exec("definitely-not-a-real-exe-xyz");
     assert!(
-        stirlink::commands::edit::run_with_desktop("edit-bad", changes, &fixture.desktop()).is_err()
+        stirlink::commands::edit::run_with_desktop("edit-bad", changes, &fixture.desktop())
+            .is_err()
     );
     assert_eq!(config::load("edit-bad").unwrap().exec, "where.exe");
 }
@@ -245,4 +245,107 @@ fn list_is_callable_with_empty_store() {
     // `list::run` prints a table; it must not fail on an empty/missing store.
     // Output is intentionally not captured: its format is a presentation detail.
     stirlink::commands::list::run().unwrap();
+}
+
+#[test]
+fn shortcut_path_is_keyed_by_id_not_display_name() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("id-filenames");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let one = sample_link("link-one", "Same Display Name", "where.exe");
+    let two = sample_link("link-two", "Same Display Name", "where.exe");
+
+    let p1 = stirlink::shortcut::shortcut_path(&one, &fixture.desktop());
+    let p2 = stirlink::shortcut::shortcut_path(&two, &fixture.desktop());
+    assert_eq!(p1.file_name().unwrap(), "link-one.lnk");
+    assert_eq!(p2.file_name().unwrap(), "link-two.lnk");
+    assert_ne!(p1, p2, "distinct ids must never share a shortcut file");
+
+    // Sanitizer itself is unchanged and still collapses reserved characters.
+    assert_eq!(
+        stirlink::shortcut::shortcut_filename("Work: Project?"),
+        "Work_ Project"
+    );
+}
+
+#[test]
+fn remove_one_link_keeps_sibling_with_same_display_name() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("collision-remove");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let one = write_fixture_link(
+        &fixture,
+        &sample_link("collision-one", "Shared Name", "where.exe"),
+    );
+    let two = write_fixture_link(
+        &fixture,
+        &sample_link("collision-two", "Shared Name", "where.exe"),
+    );
+    let p1 = stirlink::shortcut::shortcut_path(&one, &fixture.desktop());
+    let p2 = stirlink::shortcut::shortcut_path(&two, &fixture.desktop());
+    assert!(p1.is_file() && p2.is_file());
+
+    stirlink::commands::remove::run_with_desktop("collision-one", &fixture.desktop()).unwrap();
+    assert!(!p1.exists(), "removed link's shortcut must be deleted");
+    assert!(p2.exists(), "sibling link's shortcut must survive");
+    assert!(config::load("collision-two").is_ok());
+}
+
+#[test]
+fn edit_rename_keeps_id_shortcut_and_does_not_touch_sibling() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("collision-edit");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let one = write_fixture_link(
+        &fixture,
+        &sample_link("rename-one", "Original Name", "where.exe"),
+    );
+    let two = write_fixture_link(
+        &fixture,
+        &sample_link("rename-two", "Original Name", "where.exe"),
+    );
+    let p1 = stirlink::shortcut::shortcut_path(&one, &fixture.desktop());
+    let p2 = stirlink::shortcut::shortcut_path(&two, &fixture.desktop());
+
+    stirlink::commands::edit::run_with_desktop(
+        "rename-one",
+        EditParams::new().name("Renamed: Name"),
+        &fixture.desktop(),
+    )
+    .unwrap();
+
+    assert_eq!(config::load("rename-one").unwrap().name, "Renamed: Name");
+    assert!(p1.is_file(), "id-based shortcut must survive rename");
+    assert!(p2.is_file(), "sibling shortcut must not be deleted");
+    assert_eq!(
+        std::fs::read_dir(&fixture.desktop())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("lnk"))
+            .count(),
+        2,
+        "rename must not create a second .lnk per link"
+    );
+}
+
+#[test]
+fn doctor_without_installed_exe_still_produces_report() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("doctor-no-install");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = write_fixture_link(
+        &fixture,
+        &sample_link("no-install", "No Install", "where.exe"),
+    );
+    assert!(stirlink::shortcut::shortcut_path(&link, &fixture.desktop()).is_file());
+
+    let report = stirlink::commands::doctor::run_with_installed(&fixture.desktop(), None).unwrap();
+    assert_eq!(report.total, 1);
+    assert!(report.missing_exe.is_empty());
+    assert!(report.missing_icon.is_empty());
+    assert!(report.missing_shortcut.is_empty());
+    assert!(
+        report.stale_target.is_empty(),
+        "target checks must be skipped, not failed, when install path is unavailable"
+    );
 }

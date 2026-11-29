@@ -1,7 +1,6 @@
 //! `edit` command: apply optional field changes to an existing link, then
 //! revalidate, re-save and rewrite its Desktop shortcut.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::cli::Command;
@@ -103,7 +102,8 @@ pub fn run_with_desktop(id: &str, changes: EditParams, desktop: &Path) -> Result
         err => err.into(),
     })?;
 
-    let old_lnk = shortcut::shortcut_path(&link, desktop);
+    // Kept so a failed config save can restore the previous shortcut bytes.
+    let original = link.clone();
 
     if let Some(name) = changes.name {
         link.name = name;
@@ -140,16 +140,14 @@ pub fn run_with_desktop(id: &str, changes: EditParams, desktop: &Path) -> Result
         return Err(CmdError::Invalid("args must not be empty".to_string()));
     }
     config::validate_app_id(&link.app_id)?;
-    config::save(&link, true)?;
 
-    // A name change renames the .lnk; drop the old one.
-    let new_lnk = shortcut::create_or_replace_in(&link, desktop)?;
-    if old_lnk != new_lnk {
-        match fs::remove_file(&old_lnk) {
-            Ok(()) => {}
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => return Err(CmdError::Config(err.into())),
-        }
+    // Write the shortcut first so a COM/filesystem failure cannot leave a
+    // config that claims changes the Desktop does not reflect.
+    shortcut::create_or_replace_in(&link, desktop)?;
+    if let Err(err) = config::save(&link, true) {
+        // Compensate: restore the shortcut so both sides stay consistent.
+        let _ = shortcut::create_or_replace_in(&original, desktop);
+        return Err(err.into());
     }
 
     println!("updated link: {id}");
