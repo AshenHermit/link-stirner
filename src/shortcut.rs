@@ -183,8 +183,14 @@ pub fn create_or_replace(link: &Link) -> Result<PathBuf, ShortcutError> {
 /// a temp directory instead of the real Desktop.
 pub fn create_or_replace_in(link: &Link, desktop: &Path) -> Result<PathBuf, ShortcutError> {
     let path = shortcut_path(link, desktop);
-    write_shell_link(link, &path, None)?;
-    Ok(path)
+    create_or_replace_at(link, &path)
+}
+
+/// Write `link`'s `.lnk` bytes to an explicit path. `edit` uses this to update
+/// the *old* filename in place before renaming it, preserving icon position.
+pub fn create_or_replace_at(link: &Link, path: &Path) -> Result<PathBuf, ShortcutError> {
+    write_shell_link(link, path, None)?;
+    Ok(path.to_path_buf())
 }
 
 /// Test seam: write a `.lnk` with an explicit target (to simulate a stale one).

@@ -144,21 +144,27 @@ pub fn run_with_desktop(id: &str, changes: EditParams, desktop: &Path) -> Result
     }
     config::validate_app_id(&link.app_id)?;
 
-    // Write the shortcut first so a COM/filesystem failure cannot leave a
-    // config that claims changes the Desktop does not reflect.
-    shortcut::create_or_replace_in(&link, desktop)?;
-    if let Err(err) = config::save(&link, true) {
-        // Compensate: restore the shortcut so both sides stay consistent.
-        let _ = shortcut::create_or_replace_in(&original, desktop);
-        return Err(err.into());
-    }
-
-    // A display-name change renames the .lnk. Remove the old file only after
-    // both the shortcut and config are written, so a failed edit leaves both.
+    // Refresh the shortcut at its *current* path, then rename that same file
+    // if the display name changed. Renaming preserves the Desktop icon's
+    // position; write-new + delete-old would make Explorer treat it as new.
     let old_path = shortcut::shortcut_path(&original, desktop);
-    let new_path = shortcut::shortcut_path(&link, desktop);
-    if old_path != new_path && old_path.is_file() {
-        let _ = std::fs::remove_file(&old_path);
+    let desired_path = shortcut::shortcut_path(&link, desktop);
+    let actual_path = if old_path == desired_path {
+        shortcut::create_or_replace_at(&link, &desired_path)?;
+        desired_path
+    } else {
+        shortcut::create_or_replace_at(&link, &old_path)?;
+        shortcut::rename_shortcut(&old_path, &desired_path)?
+    };
+
+    if let Err(err) = config::save(&link, true) {
+        // Compensate: restore both filename and bytes so config and Desktop
+        // stay consistent after a failed save.
+        if actual_path != old_path {
+            let _ = shortcut::rename_shortcut(&actual_path, &old_path);
+        }
+        let _ = shortcut::create_or_replace_at(&original, &old_path);
+        return Err(err.into());
     }
 
     println!("updated link: {id}");

@@ -278,6 +278,77 @@ fn edit_recomputes_via_conhost_when_exec_changes() {
 }
 
 #[test]
+fn edit_name_renames_existing_shortcut() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("edit-rename");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = sample_link("edit-rename", "Old Name", "where.exe");
+    let stored = write_fixture_link(&fixture, &link);
+    let old = stirlink::shortcut::shortcut_path(&stored, &fixture.desktop());
+    assert!(old.is_file());
+
+    stirlink::commands::edit::run_with_desktop(
+        "edit-rename",
+        EditParams::new().name("New Name"),
+        &fixture.desktop(),
+    )
+    .unwrap();
+
+    let updated = config::load("edit-rename").unwrap();
+    let new = stirlink::shortcut::shortcut_path(&updated, &fixture.desktop());
+    assert!(!old.exists(), "old .lnk must be gone after rename");
+    assert!(new.is_file(), "renamed .lnk must exist");
+    assert!(stirlink::shortcut::read_target(&new)
+        .unwrap()
+        .to_string_lossy()
+        .ends_with("stirlink.exe"));
+    assert_eq!(
+        stirlink::shortcut::read_icon_location(&new).unwrap(),
+        updated.icon
+    );
+    assert_eq!(
+        std::fs::read_dir(&fixture.desktop())
+            .unwrap()
+            .filter(|e| e
+                .as_ref()
+                .unwrap()
+                .path()
+                .extension()
+                .is_some_and(|x| x == "lnk"))
+            .count(),
+        1,
+        "rename must not leave a duplicate .lnk"
+    );
+}
+
+#[test]
+fn edit_name_collision_suffix() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("edit-collision");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = sample_link("edit-collision", "Old Name", "where.exe");
+    let _old = write_fixture_link(&fixture, &link);
+    let mut renamed = link.clone();
+    renamed.name = "New Name".to_string();
+    let desired = stirlink::shortcut::shortcut_path(&renamed, &fixture.desktop());
+    std::fs::write(&desired, b"foreign bytes").unwrap();
+
+    stirlink::commands::edit::run_with_desktop(
+        "edit-collision",
+        EditParams::new().name("New Name"),
+        &fixture.desktop(),
+    )
+    .unwrap();
+
+    assert_eq!(std::fs::read(&desired).unwrap(), b"foreign bytes");
+    let suffix = desired.with_file_name(format!(
+        "{} (2).lnk",
+        desired.file_stem().unwrap().to_string_lossy()
+    ));
+    assert!(suffix.is_file(), "collision must produce a (2) suffix");
+}
+
+#[test]
 fn edit_rejects_unresolvable_exec_without_mutating_config() {
     let _guard = env_lock();
     let fixture = Fixture::new("edit-bad-exec");
