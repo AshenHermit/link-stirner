@@ -1,116 +1,75 @@
-# fresh-launcher-cli
+# stirlink
 
-Windows-only CLI that creates a `.lnk` shortcut with a custom icon and an explicit
-`AppUserModelID`, so the launched app gets its own taskbar button instead of being
-grouped with other console windows.
+Windows-only CLI + mini TUI that creates named desktop launchers ("links").
+Each link is a small JSON config; `stirlink` writes a real `.lnk` on the Desktop
+with a custom icon and a distinct taskbar identity (separate taskbar button and
+custom icon for the running app).
 
-## Install / run
+## Install
 
-```powershell
-pnpm dlx fresh-launcher-cli --help
-```
-
-Or from a local clone:
+Download the zip from the latest GitHub Release, extract `stirlink.exe`, then:
 
 ```powershell
-pnpm install
-node bin/fresh-launcher.mjs --help
+stirlink install --self
 ```
 
-## Flags
+This copies the executable to the fixed path `%LOCALAPPDATA%\stirlink\stirlink.exe`.
+Shortcuts always target that path, so releases and repo moves never break links.
+`install --from <path>` is also available. No PATH changes, no admin rights.
 
-```
---target   path to the executable (required)
---output   .lnk path to create (required)
---app-id   AppUserModelID, e.g. Hermit.FreshEditor.Wired (required)
---icon     .ico file used for the shortcut icon (required)
---cwd      working directory
---args     arguments passed to the executable (until "--" or the next flag)
---cmd      "<exe> [args...]"; resolves exe via PATH, sets args, forces --via-conhost
---via-conhost  run via conhost.exe; bypasses Windows Terminal so the window
-               gets its own taskbar button
---help     show usage
+A WinGet package is available as `AshenHermit.link-stirner` once the initial
+manifest has been accepted into `microsoft/winget-pkgs` (see [docs/winget.md](docs/winget.md)).
 
-With `--cmd`, `--output` defaults to `%USERPROFILE%\Desktop\<exe-name>.lnk`
-(e.g. `fresh.lnk`). `--cmd` wins over `--target`/`--args`.
-```
+## Commands
 
-AppUserModelID must be at most 128 characters, contain no spaces, and match
-`CompanyName.ProductName.SubProduct` (no more than four dot-separated parts).
+| Command | Description |
+| --- | --- |
+| `create <id>` | Write `%APPDATA%\stirlink\links\<id>.json` and the Desktop `<id>.lnk` in one step. Flags: `--name`, `--icon`, `--exec`, `--args`, `--cwd`, `--force`. |
+| `remove <id>` | Delete a link config and its Desktop shortcut (idempotent). |
+| `edit <id>` | Change name, icon, exec, args, or cwd of an existing link. |
+| `list` | Show all configured links. |
+| `run <id>` | Run a link's executable directly. |
+| `sync` | Rewrite all Desktop `.lnk` files from the configs. |
+| `doctor` | Report missing exes/icons, bad JSON, stale or missing shortcuts, and Windows version. |
+| *(no arguments)* | Interactive mini TUI with guided prompts. |
+| `install --self` | Copy the running exe to `%LOCALAPPDATA%\stirlink\stirlink.exe`. `install --from <path>` copies from a given path. |
+| `--launch <id>` | Hidden internal mode used by the Desktop `.lnk`: start the app, wait for its window, set the four taskbar-identity properties, then exit. Requires `install --self` first. |
 
-## Example: fresh editor on `Wired`
+`run` is currently a placeholder in this build; use the Desktop shortcut (or
+`--launch <id>`) to launch a configured app.
+
+## Examples
 
 ```powershell
-node bin/fresh-launcher.mjs `
-  --target "C:\Users\hermit\AppData\Local\Microsoft\WinGet\Packages\sinelaw.fresh-editor_Microsoft.Winget.Source_8wekyb3d8bbwe\fresh.exe" `
-  --output "C:\Users\hermit\Desktop\Wired.lnk" `
-  --app-id Hermit.FreshEditor.Wired `
-  --icon "C:\Users\hermit\webdev\BlockNote\docs\app\favicon.ico" `
-  --cwd "C:\Users\hermit\webdev\Wired" `
-  --args --no-restore `
-  --via-conhost
+stirlink create vscode-work --name "Work Project" --icon .\work.ico --exec code --args "C:\Projects\Work"
 ```
-
-pnpm make --target "fresh.exe" --output "C:\Users\hermit\Desktop\Wired.lnk" --app-id Hermit.FreshEditor.Wired --icon "C:\Users\hermit\webdev\BlockNote\docs\app\favicon.ico" --cwd "C:\Users\hermit\webdev\Wired" --via-conhost --args "./ -a"
-
-This produces `C:\Users\hermit\Desktop\Wired.lnk` with:
-
-- target: `conhost.exe`, with `fresh.exe --no-restore` as arguments
-- working directory: `C:\Users\hermit\webdev\Wired`
-- argument: `--no-restore` (no daemon attach, no restored buffers)
-- icon: the supplied `.ico`
-- `System.AppUserModel.ID` = `Hermit.FreshEditor.Wired`
-
-## One-command launcher (recommended)
 
 ```powershell
-pnpm make:launcher --cmd "fresh.exe --restore" `
-  --cwd "C:\Users\hermit\webdev\Wired" `
-  --icon "C:/Users/hermit/links-icons/wired_fresh_icon.ico" `
-  --app-id "Hermit.FreshEditor.Wired"
+stirlink create fresh-personal --name "Personal Project" --icon .\personal.png --exec fresh --args "C:\Projects\Personal --restore"
 ```
 
-`fresh.exe` resolves via PATH; `--restore` becomes the program's argument;
-`--via-conhost` is automatic. Do not use `-a` here: it attaches to a daemon
-inside Windows Terminal and yields raw ANSI in a standalone console.
-Creates `C:\Users\hermit\Desktop\fresh.lnk`
-unless `--output` is given.
-
-## Example: VS Code on `Wired`
-
-```powershell
-pnpm make:launcher --cmd "code C:\Users\hermit\webdev\Wired" `
-  --output "C:\Users\hermit\Desktop\Code Wired.lnk" `
-  --icon "C:\Users\hermit\links-icons\wired_fresh_icon.ico" `
-  --app-id "Hermit.VSCode.Wired"
-```
-
-`code` resolves to the real `Code.exe`: the extensionless `bin\code` script and
-the `code.cmd` wrapper cannot be launched by `conhost.exe`, so the resolver
-skips them and finds `Code.exe` next to `bin\`. Verified: VS Code opens `Wired`
-with this shortcut. VS Code sets its own window AppID
-(`Microsoft.VisualStudioCode`), so `--app-id` does not change its taskbar button;
-its button is already separate from terminal windows.
+The second example shows PNG input: `stirlink` resizes the PNG and converts it
+to a multi-image `.ico`, cached at `%APPDATA%\stirlink\icons\<id>.ico`.
+Existing `.ico` files are copied verbatim.
 
 ## Notes
 
-- Windows 11 hosts console apps as tabs inside `WindowsTerminal.exe`. A shortcut
-  AppID on `fresh.exe` cannot separate the button then: the top-level window
-  belongs to Terminal, so `fresh` groups with PowerShell tabs. `--via-conhost`
-  targets `conhost.exe` instead, giving a standalone `ConsoleWindowClass` window
-  owned by `fresh.exe` and a separate taskbar button with the shortcut's AppID.
-- AppID must be set on the shortcut; do not edit the generated `.lnk` with
-  `WScript.Shell` afterwards — saving it can strip the AppID property. Regenerate
-  with this CLI instead.
-- Setting the AppID at window level via `SHGetPropertyStoreForWindow` is a
-  separate follow-up, out of scope here.
-- Task managers that group by process image name (e.g. Dispatcher grouping
-  `powershell.exe`) are unaffected by AppID; that is a separate concern.
-- No native dependencies. Shortcut writing uses PowerShell COM (`WScript.Shell`
-  plus `IShellLinkW`/`IPropertyStore` for the AppID).
+- Desktop shortcut files are named `<id>.lnk` (e.g. `vscode-work.lnk`), not by
+  the display name given to `--name`.
+- `--force` on `create` overwrites an existing link config and shortcut.
+- `--exec` is resolved via PATH, preferring a real `.exe` over extensionless
+  bash shims and `.cmd` wrappers (the VS Code case).
+- The `edit` icon prompt takes a source image path (`.ico` or PNG), not an
+  already-cached `.ico` path.
+- `--launch <id>` is an internal mode invoked by the shortcut. It requires the
+  installed binary at `%LOCALAPPDATA%\stirlink\stirlink.exe`; run
+  `stirlink install --self` first.
+- On the first release, the initial WinGet manifest PR must be opened manually
+  and merged before automatic updates work. See [docs/winget.md](docs/winget.md).
 
-## Test
+## Development
 
 ```powershell
-pnpm test
+cargo build --release
+cargo test
 ```
