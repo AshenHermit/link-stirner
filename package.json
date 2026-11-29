@@ -6,7 +6,6 @@
   "engines": { "node": ">=20" },
   "scripts": { 
       "test": "node --test",
-      "make": "node bin/fresh-launcher.mjs",
       "make:launcher": "node bin/fresh-launcher.mjs" 
   },
   "license": "MIT"

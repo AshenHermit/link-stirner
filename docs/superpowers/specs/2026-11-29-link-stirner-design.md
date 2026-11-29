@@ -1,136 +1,146 @@
-# link-stirner / stirlink — дизайн
+# link-stirner / stirlink — design
 
-Дата: 2026-11-29. Ветка: `link-stirner` (repo `C:\Users\hermit\webdev\fresh-launcher`, remote `https://github.com/AshenHermit/link-stirner.git`).
+Date: 2026-11-29
+Branch: `link-stirner`
+Repo: https://github.com/AshenHermit/link-stirner.git
 
-## Зачем
+## Intent
 
-В текущем Node.js CLI каждый сценарий — отдельный вызов с кучей флагов; конфиг не сохраняется, ярлыки пересоздаются вручную. Нужен один бинарник `stirlink.exe`, который хранит описания проектов в JSON и умеет создавать/обновлять/запускать ярлыки. Ключевое требование из предыдущего эксперимента: иконка живой кнопки панели задач берётся не из `.lnk`, а из свойств окна, и работает только полная четвёрка `AppUserModel`свойств. Это должно сохраниться без внешних `.ps1`-скриптов.
+Windows-only CLI + mini TUI that manages named desktop launchers ("links").
+One universal native executable `stirlink.exe` replaces the pile of ad-hoc
+Node scripts in `fresh-launcher`. Each link is a small JSON config; the tool
+creates/refreshes a real `.lnk` on the Desktop with a custom icon and a
+distinct taskbar identity (separate taskbar button, custom icon).
+
+Motivation from prior session: a shortcut's icon/app-id alone does not change
+the icon of a *running* window (verified for VS Code). The working recipe is
+to set four window properties via `SHGetPropertyStoreForWindow` on the app's
+HWND: AppUserModel.ID (pid 5), RelaunchCommand (pid 2),
+RelaunchDisplayNameResource (pid 4), RelaunchIconResource (pid 3). The last
+three must be set together or the icon is ignored. `fresh-launcher` proved
+this with a PowerShell helper; `stirlink` does it natively.
 
 ## Goals
 
-- Один `stirlink.exe` на все команды; конфиги — JSON, по файлу на запись.
-- `create/remove/edit/list/run/sync/doctor` + мини-TUI без аргументов.
-- `create` кладёт `.lnk` на Desktop; PNG-иконка ресайзится и конвертится в мульти-ICO.
-- Отдельная кнопка в панели задач и своя иконка для каждого проекта (VS Code, fresh, любые GUI/console).
-- Сборка и публикация релизов по тегу `vX.X`: GitHub Releases + WinGet.
+- One `stirlink.exe` for every command; JSON config per link.
+- Commands: `create <id>`, `remove <id>`, `edit <id>`, `list`, `run <id>`,
+  `sync`, `doctor`, `install --from <path>`; no args → interactive mini TUI
+  with guided prompts.
+- `create` writes `%APPDATA%\stirlink\links\<id>.json` and the Desktop `.lnk`
+  in one step. Desktop = `SHGetKnownFolderPath(FOLDERID_Desktop)`.
+- `--icon` accepts `.ico` (used as-is) or PNG (resized + converted to
+  multi-image `.ico`). Result cached next to config:
+  `%APPDATA%\stirlink\icons\<id>.ico`.
+- `--exec` resolved via PATH; like prior resolver, prefer a real `.exe` over
+  extensionless bash shims and `.cmd` wrappers (VS Code case).
+- Launcher target: `stirlink.exe` itself with a hidden internal mode
+  `--launch <id>`, which starts the app, waits for its main window, sets the
+  four properties, then exits. No helper `.ps1` files next to the shortcut.
+- `sync` rewrites all Desktop `.lnk`s from configs; `doctor` reports missing
+  exes/icons, bad JSON, stale/missing shortcuts, and Windows version.
+- Release automation: tag `v*` → GitHub Actions → `cargo build --release`
+  (x86_64-pc-windows-msvc) → zip → GitHub Release → WinGet manifest update
+  via `wingetcreate` (PR to `microsoft/winget-pkgs`).
 
-## Non-goals
+## Non-goals / anti-goals
 
-- Linux/macOS, админ-права, Patches установки VS Code, глобальная замена иконок.
-- Демон/служба, автообновление внутри приложения, свой WinGet source.
-- Изменение ярлыков, не зарегистрированных в конфигах `stirlink`.
-
-## Anti-goals
-
-- Отдельные скрипты на команду, `.ps1`-хелперы рядом с ярлыком.
-- Общий `config.json` с ручным редактированием/merge-конфликтами.
+- Not a general-purpose launcher for arbitrary Windows apps with unusual
+  single-instance/IPC launch semantics beyond what `--exec`/`--args` cover.
+- No admin rights, no patching VS Code installation, no DLL injection.
+- No daemon / background service. Each invocation is a short-lived process.
+- No Linux/macOS support; Windows-only is fine.
+- Not a byte-for-byte rewrite of `fresh-launcher`; that project stays as-is.
+  New work lands on branch `link-stirner` in the same repo.
 
 ## Constraints
 
-- Windows 10+, без прав администратора.
-- AppID: ≤128 символов, без пробелов.
-- Выходной файл всегда `.lnk`.
-- Иконка обязана существовать на момент создания.
-- `RelaunchCommand` и `RelaunchDisplayNameResource` выставляются **только парой**; без пары `RelaunchIconResource` игнорируется (проверено).
-- Не трогать незакоммиченные правки пользователя: `package.json` и `docs/` в ветке `link-stirner`.
-- Без push/PR/merge без явной просьбы.
+- Rust 1.100 available; `rustup` not on PATH (toolchain already installed).
+- Empty git history in this branch beyond `master`; remote is the new URL.
+- COM interop must stay unsafe-isolated and Windows-only (`#[cfg(windows)]`).
+- Minimal dependency set: `windows` (COM/shell), `image` + `ico` (PNG→ICO),
+  `dialoguer` + `console` (TUI), `serde` + `serde_json` (configs), `clap`
+  (subcommands + flags), `which` (PATH resolution). No heavy UI framework.
+- WinGet first submission cannot be fully automated: initial manifest PR to
+  `microsoft/winget-pkgs` must be opened once by a human and merged. Later
+  versions can be updated by `wingetcreate update` with a PAT.
 
-## Рассмотренные подходы
+## Approaches considered
 
-| Решение | Выбрано | Альтернативы и почему отклонены |
-|---|---|---|
-| Запись `.lnk` | Чистый Rust COM (`windows` crate): `IShellLinkW` + `IPropertyStore` | PowerShell-скрипт — лишний процесс и зависимость; копирование готового `.lnk` — нельзя задать AppID |
-| Иконка панели | Внутренний режим `--launch <id>` того же `stirlink.exe`: ярлык указывает на бинарник, он запускает приложение и ставит 4 свойства окна | Внешний `.ps1` — мусор рядом с ярлыком; DLL-инъекция — избыточна и требует админа |
-| Конфиги | `%APPDATA%\stirlink\links\<id>.json`, `icons\<id>.ico` | Один `config.json` — конфликты и сложный `edit` |
-| TUI | `dialoguer` + `console`: меню стрелками и пошаговые промпты | `ratatui` — тяжелее, чем нужно для мини-TUI |
-| PNG→ICO | `image` для decode/resize + собственный ICO-контейнер с PNG-кадрами | `ico` crate — лишняя зависимость; внешний `magick` — не гарантирован |
-| Тип консоли | Авто-определение PE `Subsystem` (2=GUI, 3=console), консольные через `conhost.exe`, override `--console` | Всегда `conhost` — ломает GUI; всегда напрямую — console-приложения теряют отдельную кнопку |
-| WinGet | `wingetcreate update` + PR в `microsoft/winget-pkgs` с `WINGET_PAT` | Свой source требует хостинга; первый манифест всё равно подаётся вручную |
+1. **Native Rust exe + JSON configs (chosen).** `.lnk` written with COM
+   (`IShellLinkW`, `IPropertyStore`); taskbar identity via four window
+   properties set from the same exe in `--launch` mode. One binary, no
+   scripts, config-driven. Trades off Windows COM unsafe code and a small
+   build-time dependency set.
+2. **Port current Node CLI unchanged.** Faster but keeps script-per-command
+   model the user explicitly wants to leave.
+3. **Patch VS Code install / use external icon tools.** Works visually but
+   global, admin-requiring, and resets on update — rejected earlier.
 
-## Решения билдера (приняты здесь, не согласованы отдельно)
+## How it gets built (decided)
 
-- Имя data-директории — `stirlink` (не `link-stirner`), чтобы совпадать с бинарником.
-- Имя файла на Desktop: `<name>.lnk`; `--name` по умолчанию равен `<id>`; `--output` может переопределить путь.
-- AppID по умолчанию: `StirLink.<id>` после санитизации; `--app-id` переопределяет.
-- Тестовый оверрайд: env `STIRLINK_HOME` подменяет `%APPDATA%\stirlink`, чтобы тесты не трогали реальные данные.
-- Бинарник собирается как **console-приложение** (обычный subsystem), чтобы `list`/`doctor`/ошибки были видны из терминала; в скрытом режиме `--launch <id>` на старте вызывается `FreeConsole()`, поэтому окно консоли от ярлыка не появляется.
-- `icon_source` при `create` нормализуется в абсолютный путь; `sync` переконвертирует иконку именно из него, независимо от cwd.
-- `remove` и перезапись существующего `.lnk` сверяют, что файл уже наш: target заканчивается на `stirlink.exe`, аргументы равны `--launch <id>`, AppID совпадает с конфигом. При несовпадении — отказ без `--force`.
-- `sync` всегда переписывает target ярлыка на `current_exe()`; после обновления WinGet пользователь запускает `stirlink sync`, `doctor` предупреждает о рассинхроне пути.
-- Поиск окна: сначала по PID запущенного процесса; если процесс уже передал команду работающему экземпляру — по exe-пути владельца окна с приоритетом недавно изменённого заголовка/foreground. Если за 15 с окно не найдено — таймаут, иконка остаётся родной; `doctor` сообщает об этом.
+- **Crate layout:** single binary crate; modules `cli`, `config`, `shortcut`,
+  `icon`, `window`, `tui`, `doctor`. `Cargo.toml` and `src/main.rs` at repo
+  root. Branch `link-stirner`.
+- **Config schema** (`<id>.json`):
+  ```json
+  {
+    "id": "vscode-work",
+    "name": "Work Project",
+    "icon": "C:\\...\\work.ico",
+    "exec": "code",
+    "args": "C:\\Projects\\Work",
+    "cwd": null,
+    "app_id": "Stirlink.VscodeWork",
+    "created_at": "2026-11-29T..."
+  }
+  ```
+  `name` is both shortcut label and RelaunchDisplayNameResource. `app_id`
+  default: `Stirlink.<PascalCase(id)>`. IDs: lowercase `[a-z0-9-]+`.
+- **Validation:** `create` errors if config exists (unless `--force`), if
+  icon path missing, if AppID >128 chars or contains spaces, if output isn't
+  `.lnk`. `remove` is idempotent with a clear "not found" message.
+- **Shortcut creation:** `CoInitializeEx`, `CoCreateInstance(CLSID_ShellLink)`,
+  `SetPath(stirlink.exe)`, `SetArguments("--launch <id>")` (hidden via
+  `SW_HIDE` in startup info), `SetIconLocation(<cached ico>,0)`,
+  `SetWorkingDirectory`, then `IPropertyStore::SetValue` for
+  `PKEY_AppUserModel_ID` (fmtid `9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3`,
+  pid 5). Save via `IPersistFile::Save(Desktop\<name>.lnk)`.
+- **Launch flow (`--launch <id>`):** load config → resolve exe → `CreateProcessW`
+  with `CREATE_NO_WINDOW` for the launcher itself (child gets normal show) →
+  poll top-level windows with `EnumWindows` → on HWND found, set the four
+  properties with `SHGetPropertyStoreForWindow` → exit 0. Timeout
+  configurable, default ~30s, with clear error if no window appears.
+  **Window matching (decided):** recursively collect descendant processes via
+  `CreateToolhelp32Snapshot` + `ParentProcessId` (handles VS Code, whose
+  window belongs to a grandchild of the spawned process). Reparenting is
+  tolerated: also match top-level windows whose owning process image path
+  equals the resolved exe path. Optional config field `window_match` (class
+  substring / title substring) disambiguates when several windows qualify.
+  Prefer the largest visible top-level window among matches.
+- **Install location (decided):** fixed `%LOCALAPPDATA%\stirlink\stirlink.exe`.
+  `stirlink install --from <path>` (or `--self` when run from the release zip)
+  copies the running exe there and registers no PATH change; `create` writes
+  `.lnk` targeting that fixed path so releases/repo moves never break links.
+  `sync` and `doctor` verify the target exists and report/repair stale targets.
+  WinGet package installs to the same path. Configs stay in
+  `%APPDATA%\stirlink\links\`.
+- **PNG→ICO:** `image::open`, resize with Lanczos3 to each of
+  16/32/48/64/128/256, encode via `ico` crate into one multi-image `.ico`,
+  cache by config id. Existing `.ico` files copied verbatim.
+- **TUI:** `dialoguer::Select` menu → `Input`/`Confirm` prompts matching the
+  CLI flags, then calls the same command functions as CLI. No separate code
+  paths for prompting vs. executing.
+- **Release workflow:** `.github/workflows/release.yml` on `push.tags: ['v*']`
+  → checkout, install `x86_64-pc-windows-msvc` target, `cargo build --release`,
+  zip `stirlink.exe` (+ README/LICENSE), `softprops/action-gh-release`-style
+  upload via `gh release create` (avoid extra deps where possible), then
+  `wingetcreate update AshenHermit.link-stirner --version <v> --urls <zip>`
+  using `WINGET_PAT` secret. Must document first-run manual manifest step.
 
-## Команды
+## Left to the builder
 
-```
-stirlink create <id> --name "Work Project" --icon .\work.ico --exec code --args "C:\Projects\Work"
-stirlink remove <id>
-stirlink edit <id> [--name ...] [--icon ...] [--exec ...] [--args ...] [--app-id ...] [--console ...] [--output ...]
-stirlink list
-stirlink run <id>
-stirlink sync
-stirlink doctor
-stirlink                       # мини-TUI
-```
-
-`create`: валидирует id/AppID/иконку, конвертирует иконку, пишет JSON, создаёт `.lnk`.
-`edit`: применяет только переданные флаги, затем пересоздаёт `.lnk`.
-`remove`: удаляет JSON, сгенерированную иконку и `.lnk` (только если он из конфига).
-`list`: таблица `id | name | exec | args | output | lnk-ok`.
-`sync`: пересоздаёт `.lnk` для всех конфигов; ненулевой exit при ошибке.
-`run`: та же логика запуска, что и внутренний режим.
-`doctor`: проверяет каталоги, доступность Desktop, корректность JSON, существование иконки, резолв `exec` через `where.exe`, длину/пробелы AppID, наличие `.lnk`, `conhost.exe`, PE-подсистему; печатает проблемы и подсказки.
-Без аргументов: `dialoguer::Select` → выбрать действие → `create/edit` дополнительно спрашивают поля; остальные выполняются сразу.
-
-## Формат конфига
-
-`%APPDATA%\stirlink\links\<id>.json`:
-
-```json
-{
-  "id": "vscode-work",
-  "name": "Work Project",
-  "icon_source": ".\\work.ico",
-  "icon": "C:\\Users\\hermit\\AppData\\Roaming\\stirlink\\icons\\vscode-work.ico",
-  "exec": "code",
-  "args": ["C:\\Projects\\Work"],
-  "app_id": "StirLink.vscode-work",
-  "console": null,
-  "output": "C:\\Users\\hermit\\Desktop\\Work Project.lnk"
-}
-```
-
-`console: null` = авто по PE; `true`/`false` = явный override. `args` — массив токенов (кавычки в `--args` обрабатываются общим `tokenize`).
-
-## Запуск и иконка панели
-
-1. Резолв `exec`: `where.exe <name>`, все строки; приоритет `.exe`; для `.cmd`/`.bat` искать `<stem>.exe` в той же папке и родителе (случай `bin\code` → `Code.exe`); иначе первая строка.
-2. PE Subsystem target-файла: 2 → GUI, 3 → console.
-3. Console: запуск `C:\Windows\System32\conhost.exe <resolved-exe> <args...>`; окно принадлежит PID conhost (класс `ConsoleWindowClass`).
-4. GUI: прямой запуск `<resolved-exe> <args...>`; окно ищется по PID запущенного процесса.
-5. Опрос `EnumWindows`/`GetWindowThreadProcessId` до 15 с: сначала видимый top-level window с PID запущенного процесса; если его нет (процесс передал команду работающему экземпляру), — окно, владелец которого имеет тот же путь exe, с приоритетом недавно изменённого заголовка/foreground. При таймауте иконка остаётся родной, `doctor` сообщает о проблеме.
-6. `SHGetPropertyStoreForWindow` + `IPropertyStore::SetValue`/`Commit`, четыре `PROPERTYKEY` с fmtid `9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3`:
-   - pid 5 `ID` = AppID;
-   - pid 2 `RelaunchCommand` = цитированная команда запуска;
-   - pid 4 `RelaunchDisplayNameResource` = `name` (plain text);
-   - pid 3 `RelaunchIconResource` = `<abs icon>,0`.
-7. Бинарник — console-приложение; в режиме `--launch <id>` на старте вызывается `FreeConsole()`, поэтому launcher не показывает окно и завершается после п. 6.
-
-На `.lnk` дополнительно выставляется AppID через `IPropertyStore` и `SetIconLocation(icon, 0)`, `SetArguments("--launch <id>")`, `SetWorkingDirectory(dir(binary))`, `SetDescription(name)`.
-
-## ICO
-
-Взять `image::open`, для размеров 16/32/48/64/128/256 сделать `resize` (Lanczos3, in-place fit с прозрачным паддингом), закодировать каждый кадр в PNG, собрать ICO вручную: `ICONDIR` + `ICONDIRENTRY` (32bpp, planes=1) + сдвиги + PNG-байты. Сохранить в `icons\<id>.ico`. Уже существующий `.ico` просто скопировать. `sync` переконвертирует заново из `icon_source`.
-
-## Релиз
-
-`.github/workflows/release.yml`, trigger `push.tags: ['v*']`:
-
-1. `dtolnay/rust-toolchain@stable`, target `x86_64-pc-windows-msvc`, `cargo build --release --locked`.
-2. `Compress-Archive`: `stirlink.exe` + `README.md` + `LICENSE` → `stirlink-<tag>-x86_64-pc-windows-msvc.zip`; посчитать SHA256.
-3. `softprops/action-gh-release@v2`: загрузить zip, `generate_release_notes: true`, в тело добавить checksum.
-4. WinGet job: `wingetcreate update AshenHermit.link-stirner --version <v> --urls <zip-url> --submit --token ${{ secrets.WINGET_PAT }}`.
-5. README документирует `WINGET_PAT` и ручную первую подачу манифеста в `winget-pkgs` (до первого мержа шаг 4 не сработает).
-
-## Отдано билдеру
-
-Порядок файлов/модулей, конкретные версии крейтов, детали error handling и юнит-тестов, текст README, точные флаги `clap` и формат сообщений `doctor`.
+- Exact crate versions and lockfile decisions.
+- Implementation details of COM vtables via `windows` crate bindings.
+- Error text and exit codes (convention: 0 ok, 1 usage/config, 2 system/COM).
+- Test strategy: unit tests for config/arg parsing and icon conversion;
+  manual E2E on Windows for shortcut + taskbar icon (screenshots/UIA).
