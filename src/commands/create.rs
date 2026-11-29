@@ -23,7 +23,8 @@ pub struct CreateParams {
 }
 
 impl CreateParams {
-    /// Build params for `id` with derived `app_id` and empty optional fields.
+    /// Build params for `id`. `id` is required; `name`, `exec` and `args`
+    /// start empty and are rejected by [`run`] until supplied.
     pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
@@ -125,6 +126,9 @@ pub fn run(params: CreateParams) -> Result<(), CmdError> {
     if params.exec.trim().is_empty() {
         return Err(CmdError::Invalid("exec must not be empty".to_string()));
     }
+    if params.args.trim().is_empty() {
+        return Err(CmdError::Invalid("args must not be empty".to_string()));
+    }
 
     // Refuse to clobber an existing config unless --force was requested.
     if !params.force && config::load(&params.id).is_ok() {
@@ -158,4 +162,24 @@ pub fn run(params: CreateParams) -> Result<(), CmdError> {
     };
     config::save(&link, params.force)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::default_app_id;
+
+    #[test]
+    fn default_app_id_is_pascal_case_and_valid() {
+        assert_eq!(default_app_id("vscode-work"), "Stirlink.VscodeWork");
+        assert_eq!(default_app_id("a"), "Stirlink.A");
+        assert_eq!(default_app_id("my-tool-2"), "Stirlink.MyTool2");
+
+        let long = default_app_id(&"a".repeat(65));
+        assert!(long.starts_with("Stirlink.A"));
+        assert!(long.len() <= 128);
+        assert!(!long.chars().any(char::is_whitespace));
+
+        // Ids longer than the AppUserModelID budget are rejected downstream.
+        assert!(crate::config::validate_app_id(&default_app_id(&"a".repeat(200))).is_err());
+    }
 }

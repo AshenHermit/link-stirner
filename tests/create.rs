@@ -1,12 +1,22 @@
 //! Integration tests for the `create` command: exe resolution and validation.
+//!
+//! Environment is process-global, so every test that reads or writes `PATH`,
+//! `APPDATA` or the config store holds one shared lock for its whole body.
 
-use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use stirlink::commands::create::CreateParams;
 
-/// Unique APPDATA per test binary so parallel test runs cannot share state.
-fn appdata() -> &'static PathBuf {
+fn env_lock() -> MutexGuard<'static, ()> {
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+    ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Unique APPDATA per test binary; call only while holding `env_lock`.
+fn appdata_unlocked() -> &'static PathBuf {
     static APPDATA: OnceLock<PathBuf> = OnceLock::new();
     APPDATA.get_or_init(|| {
         let nanos = std::time::SystemTime::now()
@@ -23,17 +33,45 @@ fn appdata() -> &'static PathBuf {
     })
 }
 
-fn sample_create_params() -> CreateParams {
-    appdata();
-    CreateParams::new("vscode-work")
+fn has_config(id: &str) -> bool {
+    stirlink::config::list()
+        .unwrap()
+        .iter()
+        .any(|link| link.id == id)
+}
+
+fn valid_icon(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    let mut dir = ico::IconDir::new(ico::ResourceType::Icon);
+    let image = ico::IconImage::from_rgba_data(1, 1, vec![255, 0, 0, 255]);
+    dir.add_entry(ico::IconDirEntry::encode(&image).unwrap());
+    dir.write(std::fs::File::create(&path).unwrap()).unwrap();
+    path
+}
+
+/// Run a closure with `PATH` restricted to `dir` and System32, restoring it
+/// afterwards. Holds the environment lock for the whole mutation.
+fn with_temp_path<T>(dir: &Path, action: impl FnOnce() -> T) -> T {
+    let _guard = env_lock();
+    let old_path = std::env::var_os("PATH").unwrap_or_default();
+    let windir = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
+    let system32 = PathBuf::from(windir).join("System32");
+    let new_path = format!("{};{}", dir.display(), system32.display());
+    std::env::set_var("PATH", new_path);
+    let result = action();
+    std::env::set_var("PATH", old_path);
+    result
+}
+
+fn sample_create_params(id: &str) -> CreateParams {
+    CreateParams::new(id)
         .name("Work Project")
-        .exec("code")
+        .exec("where.exe")
         .args("C:\\Projects\\Work")
 }
 
 #[test]
 fn resolve_exe_prefers_code_exe_over_bin_shim() {
-    // A canonical VS Code install exposes `bin/code` (shim) and root `Code.exe`.
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -44,17 +82,7 @@ fn resolve_exe_prefers_code_exe_over_bin_shim() {
     std::fs::write(bin.join("code"), "@echo shim\r\n").unwrap();
     std::fs::write(root.join("Code.exe"), b"MZ").unwrap();
 
-    let old_path = std::env::var_os("PATH").unwrap_or_default();
-    let mut path = vec![root.clone().into_os_string()];
-    path.push(old_path.clone());
-    std::env::set_var(
-        "PATH",
-        std::ffi::OsString::from_iter(path.iter().map(|p| p.as_os_str())),
-    );
-
-    let resolved = stirlink::resolve::resolve_exe("code").unwrap();
-    std::env::set_var("PATH", old_path);
-
+    let resolved = with_temp_path(&root, || stirlink::resolve::resolve_exe("code").unwrap());
     assert!(
         resolved.to_string_lossy().ends_with("Code.exe"),
         "expected real Code.exe, got {}",
@@ -63,16 +91,82 @@ fn resolve_exe_prefers_code_exe_over_bin_shim() {
 }
 
 #[test]
+fn resolve_exe_resolves_cmd_shim_to_sibling_exe() {
+    // Canonical VS Code layout: PATH points at `bin`, which has `code.cmd`
+    // but no `.exe`; the real binary is the parent's `Code.exe`.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("stirlink-shim-path-{nanos}"));
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("code.cmd"), "@echo shim\r\n").unwrap();
+    std::fs::write(root.join("Code.exe"), b"MZ").unwrap();
+
+    let resolved = with_temp_path(&bin, || stirlink::resolve::resolve_exe("code").unwrap());
+    assert!(
+        resolved.to_string_lossy().ends_with("Code.exe"),
+        "expected sibling Code.exe for the shim, got {}",
+        resolved.display()
+    );
+}
+
+#[test]
 fn create_rejects_missing_icon_before_writing_config() {
-    let missing = appdata().join("does-not-exist.png");
+    let _guard = env_lock();
+    let appdata = appdata_unlocked();
+    let id = "missing-icon-test";
+    let missing = appdata.join("does-not-exist.png");
     assert!(!missing.exists());
-    assert!(stirlink::commands::create::run(sample_create_params().icon(missing)).is_err());
-    assert!(stirlink::config::list().unwrap().is_empty());
+    assert!(stirlink::commands::create::run(sample_create_params(id).icon(missing)).is_err());
+    assert!(!has_config(id));
 }
 
 #[test]
 fn create_rejects_app_id_with_space() {
-    let params = sample_create_params().app_id("Stirlink. Bad ID");
-    assert!(stirlink::commands::create::run(params).is_err());
-    assert!(stirlink::config::list().unwrap().is_empty());
+    let _guard = env_lock();
+    let appdata = appdata_unlocked();
+    let id = "bad-app-id-test";
+    // A valid icon is supplied so the failure is specifically the AppID.
+    let icon = valid_icon(appdata, "bad-app-id.ico");
+    let params = sample_create_params(id)
+        .icon(icon)
+        .app_id("Stirlink. Bad ID");
+    let err = stirlink::commands::create::run(params).unwrap_err();
+    assert!(
+        err.to_string().contains("whitespace"),
+        "unexpected error: {err}"
+    );
+    assert!(!has_config(id));
+}
+
+#[test]
+fn create_rejects_empty_args() {
+    let _guard = env_lock();
+    let appdata = appdata_unlocked();
+    let id = "empty-args-test";
+    let icon = valid_icon(appdata, "empty-args.ico");
+    let params = sample_create_params(id).args("").icon(icon);
+    let err = stirlink::commands::create::run(params).unwrap_err();
+    assert!(
+        err.to_string().contains("args must not be empty"),
+        "unexpected error: {err}"
+    );
+    assert!(!has_config(id));
+}
+
+#[test]
+fn create_uses_derived_pascal_case_app_id() {
+    let _guard = env_lock();
+    let appdata = appdata_unlocked();
+    let id = "vscode-work";
+    let icon = valid_icon(appdata, "derived-app-id.ico");
+    stirlink::commands::create::run(sample_create_params(id).icon(icon)).unwrap();
+
+    let link = stirlink::config::load(id).unwrap();
+    assert_eq!(link.app_id, "Stirlink.VscodeWork");
+    assert!(link.app_id.len() <= 128);
+    assert!(!link.app_id.chars().any(char::is_whitespace));
+    assert!(link.icon.is_file(), "cached icon must exist");
 }
