@@ -187,7 +187,14 @@ fn png_to_multi_ico_has_six_png_entries_at_expected_sizes() {
         .collect();
     assert_eq!(
         sizes,
-        [(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+        [
+            (16, 16),
+            (32, 32),
+            (48, 48),
+            (64, 64),
+            (128, 128),
+            (256, 256)
+        ]
     );
 
     for (index, entry) in entries.iter().enumerate() {

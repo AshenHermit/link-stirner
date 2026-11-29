@@ -60,10 +60,7 @@ fn rejects_duplicate_without_force() {
 
 #[test]
 fn rejects_invalid_id_and_app_id() {
-    assert!(matches!(
-        stirlink::config::validate_id("Bad ID"),
-        Err(_)
-    ));
+    assert!(matches!(stirlink::config::validate_id("Bad ID"), Err(_)));
     assert!(matches!(
         stirlink::config::validate_app_id("Has Space"),
         Err(_)

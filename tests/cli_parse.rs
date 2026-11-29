@@ -1,9 +1,19 @@
 #[test]
 fn parses_create_with_all_flags() {
     let cli = stirlink::cli::parse_from(vec![
-        "stirlink", "create", "vscode-work", "--name", "Work Project",
-        "--icon", "work.ico", "--exec", "code", "--args", "C:\\Projects\\Work",
-        "--cwd", "C:\\Projects\\Work",
+        "stirlink",
+        "create",
+        "vscode-work",
+        "--name",
+        "Work Project",
+        "--icon",
+        "work.ico",
+        "--exec",
+        "code",
+        "--args",
+        "C:\\Projects\\Work",
+        "--cwd",
+        "C:\\Projects\\Work",
     ]);
     match cli.command {
         stirlink::cli::Command::Create { id, name, exec, .. } => {
@@ -17,7 +27,10 @@ fn parses_create_with_all_flags() {
 
 #[test]
 fn parses_bare_invocation_as_none() {
-    assert!(matches!(stirlink::cli::parse_from(vec!["stirlink"]).command, stirlink::cli::Command::Interactive));
+    assert!(matches!(
+        stirlink::cli::parse_from(vec!["stirlink"]).command,
+        stirlink::cli::Command::Interactive
+    ));
 }
 
 #[test]

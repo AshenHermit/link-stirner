@@ -15,6 +15,8 @@ use crate::shortcut;
 #[derive(Clone, Debug, Default)]
 pub struct DoctorReport {
     pub total: usize,
+    /// Windows version as `major.minor.build`, or `n/a` off Windows.
+    pub windows_version: String,
     pub missing_exe: Vec<String>,
     pub missing_icon: Vec<String>,
     pub missing_shortcut: Vec<String>,
@@ -53,6 +55,7 @@ pub fn run_with_installed(
     let links = config::list()?;
     let mut report = DoctorReport {
         total: links.len(),
+        windows_version: windows_version(),
         ..DoctorReport::default()
     };
 
@@ -85,6 +88,41 @@ pub fn run_with_installed(
     Ok(report)
 }
 
+/// Real OS version from `RtlGetVersion` (ntdll), which is not subject to the
+/// `GetVersionExW` manifest/compatibility shims. Returns `n/a` when the call
+/// fails or the binary is not running on Windows.
+#[cfg(windows)]
+fn windows_version() -> String {
+    use windows::Wdk::System::SystemServices::RtlGetVersion;
+    use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
+
+    let mut info = OSVERSIONINFOW {
+        dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` is a correctly sized, writable structure with its size
+    // field set; RtlGetVersion only writes to that structure.
+    let status = unsafe { RtlGetVersion(&mut info) };
+    if status.0 < 0 {
+        return "n/a".to_string();
+    }
+    format!(
+        "{}.{}.{}",
+        info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber
+    )
+}
+
+#[cfg(not(windows))]
+fn windows_version() -> String {
+    "n/a".to_string()
+}
+
+/// Version line printed by [`print_report`]. Kept separate so it can be tested
+/// without capturing stdout.
+fn version_line(report: &DoctorReport) -> String {
+    format!("doctor: Windows {}", report.windows_version)
+}
+
 /// Compare two launcher paths using Windows path semantics: case-insensitive,
 /// ignoring a `\\?\` verbatim prefix. Exact equality is used elsewhere.
 #[cfg(windows)]
@@ -104,6 +142,7 @@ fn same_path(a: &Path, b: &Path) -> bool {
 
 /// Print one line per check with ✓/✗ and a short summary.
 fn print_report(report: &DoctorReport) {
+    println!("{}", version_line(report));
     println!("doctor: {} link(s) checked", report.total);
     print_check("executable resolvable", &report.missing_exe, report.total);
     print_check("cached icon present", &report.missing_icon, report.total);
@@ -126,5 +165,34 @@ fn print_check(label: &str, failed: &[String], total: usize) {
     let ok = total.saturating_sub(failed.len());
     if ok > 0 {
         println!("  ✓ {label}: {ok} ok");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{version_line, windows_version, DoctorReport};
+
+    #[test]
+    fn report_carries_real_os_version() {
+        let version = windows_version();
+        assert!(!version.is_empty());
+        if cfg!(windows) {
+            assert_ne!(version, "n/a");
+            let parts: Vec<&str> = version.split('.').collect();
+            assert_eq!(parts.len(), 3, "{version}");
+            assert!(parts
+                .iter()
+                .all(|part| !part.is_empty() && part.parse::<u32>().is_ok()));
+        } else {
+            assert_eq!(version, "n/a");
+        }
+
+        let mut report = DoctorReport::default();
+        assert_eq!(report.windows_version, "");
+        report.windows_version = version;
+        assert_eq!(
+            version_line(&report),
+            format!("doctor: Windows {}", report.windows_version)
+        );
     }
 }

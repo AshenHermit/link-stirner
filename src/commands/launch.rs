@@ -44,9 +44,8 @@ fn quote_windows_arg(value: &str) -> String {
 /// spaced `%LOCALAPPDATA%` cannot split the command. All four properties must
 /// be set together for Windows to honour the custom icon.
 fn relaunch_command(id: &str) -> Result<String, WindowError> {
-    let launcher = crate::shortcut::try_installed_exe().map_err(|err| {
-        WindowError::System(format!("cannot resolve installed launcher: {err}"))
-    })?;
+    let launcher = crate::shortcut::try_installed_exe()
+        .map_err(|err| WindowError::System(format!("cannot resolve installed launcher: {err}")))?;
     Ok(format!(
         "{} --launch {}",
         quote_windows_arg(&launcher.to_string_lossy()),
@@ -60,13 +59,8 @@ pub fn run(id: &str) -> Result<(), CmdError> {
     let exe = resolve_exe(&link.exec)?;
     let pid = spawn(&exe, &link.args, link.cwd.as_deref())?;
 
-    let hwnd = find_window(
-        pid,
-        &exe,
-        link.window_match.as_deref(),
-        WINDOW_TIMEOUT_MS,
-    )
-    .map_err(CmdError::from)?;
+    let hwnd = find_window(pid, &exe, link.window_match.as_deref(), WINDOW_TIMEOUT_MS)
+        .map_err(CmdError::from)?;
 
     set_taskbar_identity(
         hwnd,
@@ -97,7 +91,7 @@ fn spawn(_exe: &Path, _args: &str, _cwd: Option<&Path>) -> Result<u32, CmdError>
 fn spawn(exe: &Path, args: &str, cwd: Option<&Path>) -> Result<u32, CmdError> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{
-        CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW, STARTF_USESHOWWINDOW,
+        CreateProcessW, PROCESS_INFORMATION, STARTF_USESHOWWINDOW, STARTUPINFOW,
     };
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOW;
 
@@ -108,10 +102,7 @@ fn spawn(exe: &Path, args: &str, cwd: Option<&Path>) -> Result<u32, CmdError> {
     } else {
         format!("{} {}", quote_windows_arg(&exe.to_string_lossy()), args)
     };
-    let mut command_wide: Vec<u16> = command
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
+    let mut command_wide: Vec<u16> = command.encode_utf16().chain(std::iter::once(0)).collect();
 
     let exe_wide: Vec<u16> = exe
         .to_string_lossy()
@@ -154,9 +145,7 @@ fn spawn(exe: &Path, args: &str, cwd: Option<&Path>) -> Result<u32, CmdError> {
             &startup,
             &mut process_info,
         )
-        .map_err(|err| {
-            CmdError::Window(WindowError::System(format!("CreateProcessW: {err:?}")))
-        })?;
+        .map_err(|err| CmdError::Window(WindowError::System(format!("CreateProcessW: {err:?}"))))?;
 
         // Handles are not needed after the process starts; the spawned pid is
         // used only for descendant matching while its window appears.
@@ -180,19 +169,23 @@ mod tests {
 
         // RelaunchCommand must be one quoted argv[0] followed by the flag,
         // even when the install directory contains spaces.
-        let quoted_launcher = quote_windows_arg(
-            r"C:\Users\Jane Doe\AppData\Local\stirlink\stirlink.exe",
-        );
+        let quoted_launcher =
+            quote_windows_arg(r"C:\Users\Jane Doe\AppData\Local\stirlink\stirlink.exe");
         let expected = format!("{quoted_launcher} --launch \"vscode-work\"");
         assert!(
-            expected.starts_with("\"C:\\Users\\Jane Doe\\AppData\\Local\\stirlink\\stirlink.exe\" --launch "),
+            expected.starts_with(
+                "\"C:\\Users\\Jane Doe\\AppData\\Local\\stirlink\\stirlink.exe\" --launch "
+            ),
             "{expected}"
         );
     }
 
     #[test]
     fn windows_arg_quoting_escapes_embedded_quotes_and_trailing_backslashes() {
-        assert_eq!(quote_windows_arg(r"C:\App Files\app.exe"), r#""C:\App Files\app.exe""#);
+        assert_eq!(
+            quote_windows_arg(r"C:\App Files\app.exe"),
+            r#""C:\App Files\app.exe""#
+        );
         assert_eq!(quote_windows_arg(r"C:\dir\"), r#""C:\dir\\""#);
         assert_eq!(quote_windows_arg(r#"a"b"#), r#""a\"b""#);
     }

@@ -35,7 +35,7 @@ fn main() -> ExitCode {
         ),
         Command::List => stirlink::commands::list::run(),
         Command::Doctor => stirlink::commands::doctor::run().map(|_| ()),
-        Command::Launch { id } => stirlink::commands::launch::run(&id),
+        Command::Run { id } | Command::Launch { id } => stirlink::commands::launch::run(&id),
         Command::Install { from, self_flag } => {
             let source = match (from, self_flag) {
                 (Some(path), false) => path,
@@ -58,13 +58,6 @@ fn main() -> ExitCode {
                 .map_err(CmdError::from)
         }
         Command::Interactive => stirlink::tui::run(),
-        other => {
-            todo_command(match &other {
-                Command::Run { .. } => "run",
-                _ => unreachable!("handled above"),
-            });
-            Ok(())
-        }
     };
 
     match result {
@@ -83,8 +76,4 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
     }
-}
-
-fn todo_command(name: &str) {
-    println!("TODO: {name} not implemented yet");
 }

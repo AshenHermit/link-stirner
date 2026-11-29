@@ -85,9 +85,8 @@ fn execute(action: &str) -> Result<(), RunError> {
         }
         "edit" => edit_link()?,
         "list" => list::run()?,
-        // Menu keeps the brief's "run" label but goes straight to the real
-        // launch path: CLI `run <id>` is still a TODO stub, so this is the
-        // working equivalent rather than a second execution path.
+        // Menu keeps the brief's "run" label but uses the same launch path as
+        // CLI `run <id>` and the hidden `--launch <id>` shortcut mode.
         "run" => {
             let id = ask("id", None)?;
             launch::run(&id)?;

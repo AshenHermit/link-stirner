@@ -30,9 +30,7 @@ pub enum Command {
         force: bool,
     },
     /// Remove an existing link.
-    Remove {
-        id: String,
-    },
+    Remove { id: String },
     /// Edit an existing link.
     Edit {
         id: String,
@@ -50,9 +48,7 @@ pub enum Command {
     /// List all links.
     List,
     /// Run a link's executable.
-    Run {
-        id: String,
-    },
+    Run { id: String },
     /// Rewrite all desktop shortcuts from configs.
     Sync,
     /// Report configuration and shortcut health.
@@ -65,9 +61,7 @@ pub enum Command {
         self_flag: bool,
     },
     /// Internal mode used by desktop shortcuts.
-    Launch {
-        id: String,
-    },
+    Launch { id: String },
     /// Interactive mini-TUI (bare invocation).
     #[command(hide = true)]
     Interactive,

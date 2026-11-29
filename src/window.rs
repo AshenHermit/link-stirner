@@ -148,8 +148,7 @@ mod win {
     };
 
     /// Known property-store format id for AppUserModel properties.
-    const APP_USER_MODEL_FMTID: GUID =
-        GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3);
+    const APP_USER_MODEL_FMTID: GUID = GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3);
 
     fn system_err(op: &str) -> WindowError {
         // SAFETY: GetLastError is thread-local; call immediately after failure.
@@ -186,15 +185,16 @@ mod win {
             ok = unsafe { Process32NextW(snapshot, &mut proc_entry) }.is_ok();
         }
         // SAFETY: snapshot handle no longer used.
-        unsafe { CloseHandle(snapshot) }.map_err(|err| {
-            WindowError::System(format!("CloseHandle(snapshot): {err}"))
-        })?;
+        unsafe { CloseHandle(snapshot) }
+            .map_err(|err| WindowError::System(format!("CloseHandle(snapshot): {err}")))?;
         Ok(entries)
     }
 
     fn wide_to_string(buf: &[u16]) -> String {
         let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-        OsString::from_wide(&buf[..len]).to_string_lossy().into_owned()
+        OsString::from_wide(&buf[..len])
+            .to_string_lossy()
+            .into_owned()
     }
 
     fn wide_vec(s: &str) -> Vec<u16> {
@@ -204,12 +204,14 @@ mod win {
     /// Full image path of a process, used for the reparenting fallback.
     fn process_image_path(pid: u32) -> Option<PathBuf> {
         use windows::Win32::System::Diagnostics::ToolHelp::{
-            Module32FirstW, CreateToolhelp32Snapshot, MODULEENTRY32W, TH32CS_SNAPMODULE,
+            CreateToolhelp32Snapshot, Module32FirstW, MODULEENTRY32W, TH32CS_SNAPMODULE,
         };
         // SAFETY: snapshot handle closed below.
         let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, pid) }.ok()?;
         if snap == INVALID_HANDLE_VALUE {
-            unsafe { let _ = CloseHandle(snap); };
+            unsafe {
+                let _ = CloseHandle(snap);
+            };
             return None;
         }
         let mut module: MODULEENTRY32W = unsafe { std::mem::zeroed() };
@@ -217,7 +219,9 @@ mod win {
         // SAFETY: dwSize initialised; snapshot valid.
         let ok = unsafe { Module32FirstW(snap, &mut module) }.is_ok();
         // SAFETY: handle no longer needed.
-        unsafe { let _ = CloseHandle(snap); };
+        unsafe {
+            let _ = CloseHandle(snap);
+        };
         if !ok {
             return None;
         }
@@ -268,16 +272,13 @@ mod win {
             TRUE
         }
 
-        let mut ctx = Ctx { windows: Vec::new() };
+        let mut ctx = Ctx {
+            windows: Vec::new(),
+        };
         // SAFETY: callback reads only the stack-allocated ctx via lparam and
         // returns immediately; EnumWindows waits for it to return.
-        unsafe {
-            EnumWindows(
-                Some(callback),
-                LPARAM(&mut ctx as *mut Ctx as isize),
-            )
-        }
-        .map_err(|err| WindowError::System(format!("EnumWindows: {err}")))?;
+        unsafe { EnumWindows(Some(callback), LPARAM(&mut ctx as *mut Ctx as isize)) }
+            .map_err(|err| WindowError::System(format!("EnumWindows: {err}")))?;
         Ok(ctx.windows)
     }
 
@@ -315,10 +316,7 @@ mod win {
                         continue;
                     }
                 }
-                let keep = best
-                    .as_ref()
-                    .map(|b| info.area > b.area)
-                    .unwrap_or(true);
+                let keep = best.as_ref().map(|b| info.area > b.area).unwrap_or(true);
                 if keep {
                     best = Some(info);
                 }
@@ -359,19 +357,14 @@ mod win {
         let result = (|| -> Result<(), WindowError> {
             // SAFETY: SHGetPropertyStoreForWindow expects a valid HWND; caller
             // supplies one obtained from EnumWindows.
-            let store: IPropertyStore = unsafe {
-                SHGetPropertyStoreForWindow(HWND(hwnd as *mut std::ffi::c_void))
-            }
-            .map_err(|err| {
-                WindowError::System(format!("SHGetPropertyStoreForWindow: {err:?}"))
-            })?;
+            let store: IPropertyStore =
+                unsafe { SHGetPropertyStoreForWindow(HWND(hwnd as *mut std::ffi::c_void)) }
+                    .map_err(|err| {
+                        WindowError::System(format!("SHGetPropertyStoreForWindow: {err:?}"))
+                    })?;
 
-            let pairs: [(u32, &str); 4] = [
-                (5, app_id),
-                (2, command),
-                (4, display_name),
-                (3, &icon),
-            ];
+            let pairs: [(u32, &str); 4] =
+                [(5, app_id), (2, command), (4, display_name), (3, &icon)];
             for (pid, value) in pairs {
                 let key = windows::Win32::Foundation::PROPERTYKEY {
                     fmtid: APP_USER_MODEL_FMTID,

@@ -139,8 +139,8 @@ pub fn save(link: &Link, overwrite: bool) -> Result<(), ConfigError> {
         return Err(ConfigError::Exists);
     }
 
-    let json = serde_json::to_string_pretty(link)
-        .map_err(|err| ConfigError::Invalid(err.to_string()))?;
+    let json =
+        serde_json::to_string_pretty(link).map_err(|err| ConfigError::Invalid(err.to_string()))?;
 
     // Write to a sibling temp file, then rename over the target. On Windows
     // rename fails if the destination exists, so remove it first when overwriting.
@@ -178,15 +178,16 @@ pub fn list() -> Result<Vec<Link>, ConfigError> {
         if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
             continue;
         }
-        let parsed = fs::read(&path)
-            .map_err(ConfigError::Io)
-            .and_then(|bytes| {
-                serde_json::from_slice::<Link>(&bytes)
-                    .map_err(|err| ConfigError::Invalid(err.to_string()))
-            });
+        let parsed = fs::read(&path).map_err(ConfigError::Io).and_then(|bytes| {
+            serde_json::from_slice::<Link>(&bytes)
+                .map_err(|err| ConfigError::Invalid(err.to_string()))
+        });
         match parsed {
             Ok(link) => result.push(link),
-            Err(err) => eprintln!("warning: skipping malformed config {}: {err}", path.display()),
+            Err(err) => eprintln!(
+                "warning: skipping malformed config {}: {err}",
+                path.display()
+            ),
         }
     }
     Ok(result)

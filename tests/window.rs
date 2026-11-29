@@ -16,9 +16,15 @@ fn descendant_window_owner_is_matched_through_grandparent() {
         entry(7000, 1, "other.exe", "Unrelated window"),
     ];
     let found = match_candidates(&entries, 100, "code.exe", None);
-    assert!(found.contains(&9000), "grandchild window owner must match: {found:?}");
+    assert!(
+        found.contains(&9000),
+        "grandchild window owner must match: {found:?}"
+    );
     assert!(!found.contains(&7000), "unrelated process must not match");
-    assert!(!found.contains(&100), "spawned pid without a window is not a candidate");
+    assert!(
+        !found.contains(&100),
+        "spawned pid without a window is not a candidate"
+    );
 }
 
 #[test]
@@ -44,12 +50,7 @@ fn reparented_process_matches_by_exe_path() {
         entry(5500, 1, "C:\\Apps\\Code\\Code.exe", "Code - Wired"),
         entry(6000, 1, "C:\\Apps\\Other\\Other.exe", "Other"),
     ];
-    let found = match_candidates(
-        &entries,
-        100,
-        "C:\\Apps\\Code\\Code.exe",
-        None,
-    );
+    let found = match_candidates(&entries, 100, "C:\\Apps\\Code\\Code.exe", None);
     assert_eq!(found, vec![5500]);
 }
 
