@@ -11,6 +11,7 @@ the leading `v` (e.g. tag `v0.1.0` → manifest version `0.1.0`), because WinGet
 manifest versions must be numeric/dot-separated. The installer URL must match
 the actual release tag exactly or it will 404.
 
+<!-- 
 ## One-time manual step (required)
 
 `wingetcreate update` can only modify a manifest that already exists in
@@ -30,3 +31,4 @@ Add a repository secret named `WINGET_PAT`: a GitHub personal access token with
 permission to open pull requests in `microsoft/winget-pkgs`. The workflow skips
 the WinGet step when the secret is absent. No other secret names are used;
 GitHub Releases use the built-in `secrets.GITHUB_TOKEN`.
+-->

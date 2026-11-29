@@ -2,6 +2,8 @@
 
 <img src="docs/assets/stirnerball.gif" alt="stirlink logo" width="256" />
 
+*YOUR APP'S EGO IS TOO BIG FOR SHARED WINDOWS*
+
 # stirlink
 
 *Create named desktop launchers with a distinct taskbar icon — Windows, no admin rights*
@@ -55,9 +57,10 @@ winget install AshenHermit.link-stirner
 ```
 
 The package installs to the same fixed path. See [docs/winget.md](docs/winget.md) for distribution details.
-
+<!--
 > [!WARNING]
 > The initial WinGet manifest must be submitted to and merged in `microsoft/winget-pkgs` once by a human before automatic updates work. Until then, use the release zip.
+-->
 
 ### npm
 
