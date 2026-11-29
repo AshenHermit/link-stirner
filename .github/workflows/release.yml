@@ -1,0 +1,100 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust MSVC target
+        run: rustup target add x86_64-pc-windows-msvc
+
+      - name: Build release binary
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Package zip artifact
+        shell: pwsh
+        run: |
+          $version = '${{ github.ref_name }}'
+          $artifact = "stirlink-$version-x86_64-windows.zip"
+          $stage = Join-Path $env:RUNNER_TEMP 'stirlink-package'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item -LiteralPath 'target\x86_64-pc-windows-msvc\release\stirlink.exe' -Destination $stage
+          Copy-Item -LiteralPath 'README.md' -Destination $stage
+          if (Test-Path -LiteralPath 'LICENSE') {
+            Copy-Item -LiteralPath 'LICENSE' -Destination $stage
+          }
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $artifact -Force
+          "ARTIFACT=$artifact" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = '${{ github.ref_name }}'
+          $artifact = $env:ARTIFACT
+          $url = "https://github.com/${{ github.repository }}/releases/download/$version/$artifact"
+          gh release create $version $artifact `
+            --title "stirlink $version" `
+            --generate-notes
+          "RELEASE_URL=$url" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8
+
+      - name: Upload release binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: stirlink-exe
+          path: target/x86_64-pc-windows-msvc/release/stirlink.exe
+
+  winget:
+    needs: release
+    runs-on: windows-latest
+    # Temporarily disabled: enable once the initial winget-pkgs manifest is merged.
+    if: false
+    env:
+      WINGET_PAT: ${{ secrets.WINGET_PAT }}
+    steps:
+      - name: Submit WinGet manifest update
+        if: ${{ env.WINGET_PAT != '' }}
+        shell: pwsh
+        run: |
+          $wingetVersion = '${{ github.ref_name }}' -replace '^v'
+          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/stirlink-${{ github.ref_name }}-x86_64-windows.zip"
+          wingetcreate update AshenHermit.link-stirner `
+            --version $wingetVersion `
+            --urls $url `
+            --submit `
+            --token $env:WINGET_PAT
+
+  npm:
+    needs: release
+    runs-on: windows-latest
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download release binary
+        uses: actions/download-artifact@v4
+        with:
+          name: stirlink-exe
+          path: .
+
+      - name: Publish to npm
+        if: ${{ env.NPM_TOKEN != '' }}
+        shell: pwsh
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          $semver = '${{ github.ref_name }}' -replace '^v'
+          npm version --no-git-tag-version $semver
+          npm publish --access public

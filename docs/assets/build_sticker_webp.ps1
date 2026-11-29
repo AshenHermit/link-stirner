@@ -1,0 +1,1 @@
+ffmpeg -framerate 24 -i "./tmp/frames_sticker/stirnerball%04d.png" -vf "scale=512:512:force_original_aspect_ratio=decrease:flags=neighbor,format=yuva420p,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000" -c:v libvpx-vp9 -pix_fmt yuva420p -auto-alt-ref 0 -crf 20 -b:v 500k stirnerball_sticker.webm
