@@ -10,9 +10,6 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
-    env:
-      WINGET_PAT: ${{ secrets.WINGET_PAT }}
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -49,18 +46,48 @@ jobs:
           gh release create $version $artifact `
             --title "stirlink $version" `
             --generate-notes
-          "RELEASE_URL=$url" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "RELEASE_URL=$url" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8
 
+      - name: Upload release binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: stirlink-exe
+          path: target/x86_64-pc-windows-msvc/release/stirlink.exe
+
+  winget:
+    needs: release
+    runs-on: windows-latest
+    # Temporarily disabled: enable once the initial winget-pkgs manifest is merged.
+    if: false
+    env:
+      WINGET_PAT: ${{ secrets.WINGET_PAT }}
+    steps:
       - name: Submit WinGet manifest update
         if: ${{ env.WINGET_PAT != '' }}
         shell: pwsh
         run: |
           $wingetVersion = '${{ github.ref_name }}' -replace '^v'
+          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/stirlink-${{ github.ref_name }}-x86_64-windows.zip"
           wingetcreate update AshenHermit.link-stirner `
             --version $wingetVersion `
-            --urls $env:RELEASE_URL `
+            --urls $url `
             --submit `
             --token $env:WINGET_PAT
+
+  npm:
+    needs: release
+    runs-on: windows-latest
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download release binary
+        uses: actions/download-artifact@v4
+        with:
+          name: stirlink-exe
+          path: .
 
       - name: Publish to npm
         if: ${{ env.NPM_TOKEN != '' }}
@@ -70,5 +97,4 @@ jobs:
         run: |
           $semver = '${{ github.ref_name }}' -replace '^v'
           npm version --no-git-tag-version $semver
-          Copy-Item -LiteralPath 'target\x86_64-pc-windows-msvc\release\stirlink.exe' -Destination 'stirlink.exe'
           npm publish --access public
