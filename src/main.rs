@@ -57,10 +57,10 @@ fn main() -> ExitCode {
                 })
                 .map_err(CmdError::from)
         }
+        Command::Interactive => stirlink::tui::run(),
         other => {
             todo_command(match &other {
                 Command::Run { .. } => "run",
-                Command::Interactive => "interactive",
                 _ => unreachable!("handled above"),
             });
             Ok(())
