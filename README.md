@@ -98,7 +98,7 @@ stirlink doctor
 | --- | --- |
 | `create <id>` | Write `%APPDATA%\stirlink\links\<id>.json` and the Desktop `.lnk` in one step. Flags: `--name`, `--icon`, `--exec`, `--args`, `--cwd`, `--force`, `--via-conhost`. |
 | `remove <id>` | Delete a link config, cached icon, and Desktop shortcut. Idempotent. |
-| `edit <id>` | Change `name`, `icon`, `exec`, `args`, or `cwd` of an existing link. |
+| `edit <id>` | Change `name`, `icon`, `exec`, `args`, or `cwd` of an existing link. Changing `exec` re-detects console/GUI mode; icon edits refresh the shell icon cache. |
 | `list` | Show all configured links as an aligned table. |
 | `run <id>` | Run a link's executable directly (same path as the shortcut). |
 | `sync` | Rewrite all Desktop `.lnk` files from their configs. |

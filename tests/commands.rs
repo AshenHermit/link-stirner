@@ -223,6 +223,61 @@ fn edit_applies_only_provided_fields() {
 }
 
 #[test]
+fn edit_icon_updates_cached_file_and_shortcut_icon_location() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("edit-icon");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = sample_link("edit-icon", "Icon Link", "where.exe");
+    let _link = write_fixture_link(&fixture, &link);
+    let source = fixture.root.join("replacement.ico");
+    std::fs::write(&source, b"NEW-ICON-BYTES").unwrap();
+
+    let changes = EditParams::new().icon(&source);
+    stirlink::commands::edit::run_with_desktop("edit-icon", changes, &fixture.desktop()).unwrap();
+
+    let updated = config::load("edit-icon").unwrap();
+    assert_eq!(std::fs::read(&updated.icon).unwrap(), b"NEW-ICON-BYTES");
+    let shortcut = stirlink::shortcut::shortcut_path(&updated, &fixture.desktop());
+    assert_eq!(
+        stirlink::shortcut::read_icon_location(&shortcut).unwrap(),
+        updated.icon,
+        ".lnk IconLocation must follow the edited icon"
+    );
+}
+
+#[test]
+fn edit_recomputes_via_conhost_when_exec_changes() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("edit-conhost");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = sample_link("edit-conhost", "Exec Link", "notepad.exe");
+    let _link = write_fixture_link(&fixture, &link);
+    assert!(!config::load("edit-conhost").unwrap().via_conhost);
+
+    stirlink::commands::edit::run_with_desktop(
+        "edit-conhost",
+        EditParams::new().exec("where.exe"),
+        &fixture.desktop(),
+    )
+    .unwrap();
+    assert!(
+        config::load("edit-conhost").unwrap().via_conhost,
+        "console executable must get a dedicated console"
+    );
+
+    stirlink::commands::edit::run_with_desktop(
+        "edit-conhost",
+        EditParams::new().exec("notepad.exe"),
+        &fixture.desktop(),
+    )
+    .unwrap();
+    assert!(
+        !config::load("edit-conhost").unwrap().via_conhost,
+        "GUI executable must not be launched through conhost"
+    );
+}
+
+#[test]
 fn edit_rejects_unresolvable_exec_without_mutating_config() {
     let _guard = env_lock();
     let fixture = Fixture::new("edit-bad-exec");

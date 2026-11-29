@@ -209,7 +209,7 @@ pub fn read_target(path: &Path) -> Result<PathBuf, ShortcutError> {
         CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER,
         COINIT_APARTMENTTHREADED, STGM,
     };
-    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink, SLGP_RAWPATH};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 
     // SAFETY: COM must be initialized on this thread before any COM call.
     // S_OK means we own initialization; S_FALSE and RPC_E_CHANGED_MODE mean
@@ -237,8 +237,14 @@ pub fn read_target(path: &Path) -> Result<PathBuf, ShortcutError> {
         // SAFETY: buffer is large enough and remains alive for the call.
         // SLGP_RAWPATH avoids resolving the target through the shell, which
         // can rewrite relative/environment paths and cause false stale reports.
-        unsafe { shell_link.GetPath(&mut buf, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32) }
-            .map_err(|err| ShortcutError::Com(format!("IShellLinkW::GetPath: {err:?}")))?;
+        unsafe {
+            shell_link.GetPath(
+                &mut buf,
+                std::ptr::null_mut(),
+                windows::Win32::UI::Shell::SLGP_RAWPATH.0 as u32,
+            )
+        }
+        .map_err(|err| ShortcutError::Com(format!("IShellLinkW::GetPath: {err:?}")))?;
         let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
         Ok(PathBuf::from(std::ffi::OsString::from_wide(&buf[..end])))
     })();
@@ -250,8 +256,53 @@ pub fn read_target(path: &Path) -> Result<PathBuf, ShortcutError> {
     result
 }
 
-/// Non-Windows stand-in: `.lnk` files are plain text with `target` on line 1
-/// and `args` on line 2, so path/target logic stays testable off Windows.
+/// Read the icon location stored in a `.lnk`.
+#[cfg(windows)]
+pub fn read_icon_location(path: &Path) -> Result<PathBuf, ShortcutError> {
+    use std::os::windows::ffi::OsStringExt;
+
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED, STGM,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+
+    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let own_init = hr == windows::core::HRESULT(0);
+    if !hr.is_ok() && hr != RPC_E_CHANGED_MODE {
+        return Err(ShortcutError::Com(format!("CoInitializeEx: {hr:?}")));
+    }
+
+    let result = (|| -> Result<PathBuf, ShortcutError> {
+        let shell_link: IShellLinkW =
+            unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }
+                .map_err(|err| ShortcutError::Com(format!("CoCreateInstance: {err}")))?;
+        let persist: IPersistFile = shell_link
+            .cast()
+            .map_err(|err| ShortcutError::Com(format!("cast(IPersistFile): {err}")))?;
+        let path_w = HSTRING::from(path.to_string_lossy().as_ref());
+        unsafe { persist.Load(&path_w, STGM(0)) }
+            .map_err(|err| ShortcutError::Com(format!("IPersistFile::Load: {err:?}")))?;
+        let mut buf = [0u16; 32768];
+        let mut index = 0i32;
+        // SAFETY: buffer outlives the call; `GetIconLocation` writes a
+        // null-terminated path into it.
+        unsafe { shell_link.GetIconLocation(&mut buf, &mut index) }
+            .map_err(|err| ShortcutError::Com(format!("GetIconLocation: {err:?}")))?;
+        let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+        Ok(PathBuf::from(std::ffi::OsString::from_wide(&buf[..end])))
+    })();
+
+    if own_init {
+        unsafe { windows::Win32::System::Com::CoUninitialize() };
+    }
+    result
+}
+
+/// Non-Windows stand-in: `.lnk` files are plain text with `target` on line 1,
+/// `args` on line 2 and the icon path on line 3.
 #[cfg(not(windows))]
 pub fn read_target(path: &Path) -> Result<PathBuf, ShortcutError> {
     let text = fs::read_to_string(path)?;
@@ -260,6 +311,16 @@ pub fn read_target(path: &Path) -> Result<PathBuf, ShortcutError> {
         .next()
         .ok_or_else(|| ShortcutError::Invalid("empty shortcut stub".to_string()))?;
     Ok(PathBuf::from(target))
+}
+
+#[cfg(not(windows))]
+pub fn read_icon_location(path: &Path) -> Result<PathBuf, ShortcutError> {
+    let text = fs::read_to_string(path)?;
+    let icon = text
+        .lines()
+        .nth(2)
+        .ok_or_else(|| ShortcutError::Invalid("shortcut stub has no icon line".to_string()))?;
+    Ok(PathBuf::from(icon))
 }
 
 #[cfg(not(windows))]
@@ -276,7 +337,15 @@ fn write_shell_link(
                 .to_string_lossy()
                 .into_owned()
         });
-    fs::write(path, format!("{}\n--launch {}\n", target, link.id))?;
+    let icon = crate::config::dirs()
+        .1
+        .join(format!("{}.ico", link.id))
+        .to_string_lossy()
+        .into_owned();
+    fs::write(
+        path,
+        format!("{}\n--launch {}\n{}\n", target, link.id, icon),
+    )?;
     Ok(())
 }
 
@@ -394,6 +463,17 @@ fn write_shell_link(
             persist
                 .Save(&path_w, true)
                 .map_err(com_err("IPersistFile::Save"))?;
+
+            // Overwriting `<id>.ico` keeps the same path, so Explorer's icon
+            // cache would otherwise keep showing the old image. A global
+            // association-change notification flushes it after a successful
+            // write; it is cheap enough for an explicit create/edit/sync.
+            windows::Win32::UI::Shell::SHChangeNotify(
+                windows::Win32::UI::Shell::SHCNE_ASSOCCHANGED,
+                windows::Win32::UI::Shell::SHCNF_IDLIST,
+                None,
+                None,
+            );
         }
         Ok(())
     })();

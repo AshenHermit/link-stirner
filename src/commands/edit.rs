@@ -119,8 +119,11 @@ pub fn run_with_desktop(id: &str, changes: EditParams, desktop: &Path) -> Result
     }
     if let Some(exec) = changes.exec {
         // Fail before saving if the new executable cannot be resolved.
-        resolve::resolve_exe(&exec)?;
+        let resolved = resolve::resolve_exe(&exec)?;
         link.exec = exec;
+        // Keep the dedicated-console mode in sync with the new binary, just
+        // like `create` does; otherwise editing exec leaves a stale flag.
+        link.via_conhost = resolve::is_console_executable(&resolved);
     }
     if let Some(args) = changes.args {
         link.args = args;
