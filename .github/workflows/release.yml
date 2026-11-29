@@ -10,6 +10,8 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      WINGET_PAT: ${{ secrets.WINGET_PAT }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -49,13 +51,13 @@ jobs:
           "RELEASE_URL=$url" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Submit WinGet manifest update
-        if: ${{ secrets.WINGET_PAT != '' }}
+        if: ${{ env.WINGET_PAT != '' }}
         shell: pwsh
-        env:
-          WINGET_PAT: ${{ secrets.WINGET_PAT }}
         run: |
+          $wingetVersion = '${{ github.ref_name }}' -replace '^v'
+          $wingetUrl = $env:RELEASE_URL -replace '(/download/)v([0-9])', '${1}${2}'
           wingetcreate update AshenHermit.link-stirner `
-            --version '${{ github.ref_name }}' `
-            --urls $env:RELEASE_URL `
+            --version $wingetVersion `
+            --urls $wingetUrl `
             --submit `
             --token $env:WINGET_PAT

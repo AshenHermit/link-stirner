@@ -4,8 +4,11 @@ WinGet package id: `AshenHermit.link-stirner`.
 
 The tag-triggered workflow in `.github/workflows/release.yml` builds
 `stirlink.exe`, attaches a zip to the GitHub Release, and then calls
-`wingetcreate update AshenHermit.link-stirner --version <tag> --urls <zip url>
---submit`.
+`wingetcreate update AshenHermit.link-stirner --version <version> --urls <zip url>
+--submit`. The GitHub Release tag and zip filename keep the raw `v*` tag, but
+the WinGet `--version` and the installer URL version drop the leading `v`
+(e.g. tag `v0.1.0` → version `0.1.0`), because WinGet manifest versions must be
+numeric/dot-separated.
 
 ## One-time manual step (required)
 
