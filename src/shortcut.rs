@@ -135,7 +135,10 @@ pub fn install_exe_to(from: &Path, install_dir: &Path) -> Result<PathBuf, Shortc
 }
 
 /// Sanitize a display name into a safe `.lnk` filename component.
-fn shortcut_filename(name: &str) -> String {
+///
+/// Public so `remove` and `doctor` can locate the same file the writer
+/// creates without duplicating the sanitization rules.
+pub fn shortcut_filename(name: &str) -> String {
     let clean: String = name
         .chars()
         .map(|c| match c {
@@ -152,23 +155,120 @@ fn shortcut_filename(name: &str) -> String {
     }
 }
 
+/// `.lnk` path for `link` inside `desktop`, using the writer's sanitizer.
+pub fn shortcut_path(link: &Link, desktop: &Path) -> PathBuf {
+    desktop.join(format!("{}.lnk", shortcut_filename(&link.name)))
+}
+
 /// Create (or overwrite) the Desktop `.lnk` for `link`, returning its path.
 pub fn create_or_replace(link: &Link) -> Result<PathBuf, ShortcutError> {
     let desktop = desktop_dir()?;
-    let path = desktop.join(format!("{}.lnk", shortcut_filename(&link.name)));
-    write_shell_link(link, &path)?;
+    create_or_replace_in(link, &desktop)
+}
+
+/// Create (or overwrite) a `.lnk` for `link` in an explicit directory.
+///
+/// This is the seam used by `edit`/`remove`/`doctor` and by tests, which pass
+/// a temp directory instead of the real Desktop.
+pub fn create_or_replace_in(link: &Link, desktop: &Path) -> Result<PathBuf, ShortcutError> {
+    let path = shortcut_path(link, desktop);
+    write_shell_link(link, &path, None)?;
     Ok(path)
 }
 
+/// Test seam: write a `.lnk` with an explicit target (to simulate a stale one).
+pub fn create_or_replace_in_with_target(
+    link: &Link,
+    desktop: &Path,
+    target: &Path,
+) -> Result<PathBuf, ShortcutError> {
+    let path = shortcut_path(link, desktop);
+    write_shell_link(link, &path, Some(target))?;
+    Ok(path)
+}
+
+/// Read the launcher target stored in a `.lnk`.
+#[cfg(windows)]
+pub fn read_target(path: &Path) -> Result<PathBuf, ShortcutError> {
+    use std::os::windows::ffi::OsStringExt;
+
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED, STGM,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+
+    // SAFETY: COM must be initialized on this thread before any COM call.
+    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    if hr.is_err() {
+        return Err(ShortcutError::Com(format!("CoInitializeEx: {hr:?}")));
+    }
+    let own_init = hr == windows::core::HRESULT(0);
+
+    let result = (|| -> Result<PathBuf, ShortcutError> {
+        // SAFETY: standard in-process ShellLink coclass instantiation.
+        let shell_link: IShellLinkW =
+            unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }
+                .map_err(|err| ShortcutError::Com(format!("CoCreateInstance: {err}")))?;
+        // SAFETY: HSTRING outlives the call; IPersistFile copies the path.
+        let persist: IPersistFile = shell_link
+            .cast()
+            .map_err(|err| ShortcutError::Com(format!("cast(IPersistFile): {err}")))?;
+        let path_w = HSTRING::from(path.to_string_lossy().as_ref());
+        unsafe { persist.Load(&path_w, STGM(0)) }
+            .map_err(|err| ShortcutError::Com(format!("IPersistFile::Load: {err:?}")))?;
+        let mut buf = [0u16; 32768];
+        // SAFETY: buffer is large enough and remains alive for the call.
+        unsafe { shell_link.GetPath(&mut buf, std::ptr::null_mut(), 0) }
+            .map_err(|err| ShortcutError::Com(format!("IShellLinkW::GetPath: {err:?}")))?;
+        let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+        Ok(PathBuf::from(std::ffi::OsString::from_wide(&buf[..end])))
+    })();
+
+    // SAFETY: only uninitialize when this invocation initialized COM.
+    if own_init {
+        unsafe { windows::Win32::System::Com::CoUninitialize() };
+    }
+    result
+}
+
+/// Non-Windows stand-in: `.lnk` files are plain text with `target` on line 1
+/// and `args` on line 2, so path/target logic stays testable off Windows.
 #[cfg(not(windows))]
-fn write_shell_link(_link: &Link, _path: &Path) -> Result<(), ShortcutError> {
-    Err(ShortcutError::Com(
-        "desktop shortcuts require Windows".to_string(),
-    ))
+pub fn read_target(path: &Path) -> Result<PathBuf, ShortcutError> {
+    let text = fs::read_to_string(path)?;
+    let target = text
+        .lines()
+        .next()
+        .ok_or_else(|| ShortcutError::Invalid("empty shortcut stub".to_string()))?;
+    Ok(PathBuf::from(target))
+}
+
+#[cfg(not(windows))]
+fn write_shell_link(
+    link: &Link,
+    path: &Path,
+    target_override: Option<&Path>,
+) -> Result<(), ShortcutError> {
+    let target = target_override
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| {
+            try_installed_exe()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        });
+    fs::write(path, format!("{}\n--launch {}\n", target, link.id))?;
+    Ok(())
 }
 
 #[cfg(windows)]
-fn write_shell_link(link: &Link, path: &Path) -> Result<(), ShortcutError> {
+fn write_shell_link(
+    link: &Link,
+    path: &Path,
+    target_override: Option<&Path>,
+) -> Result<(), ShortcutError> {
     use windows::core::{Interface, GUID, HSTRING, PWSTR};
     use windows::Win32::Foundation::PROPERTYKEY;
     use windows::Win32::System::Com::StructuredStorage::{
@@ -200,7 +300,10 @@ fn write_shell_link(link: &Link, path: &Path) -> Result<(), ShortcutError> {
             unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }
                 .map_err(|err| ShortcutError::Com(format!("CoCreateInstance: {err}")))?;
 
-        let target = try_installed_exe()?;
+        let target = match target_override {
+            Some(path) => path.to_path_buf(),
+            None => try_installed_exe()?,
+        };
         let args = format!("--launch {}", link.id);
         // `create` caches the ICO as `<icons>/<id>.ico`; derive it from the
         // current config dir so a moved APPDATA never leaves a stale icon.

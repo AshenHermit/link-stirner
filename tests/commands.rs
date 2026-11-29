@@ -1,0 +1,248 @@
+//! Integration tests for `remove`, `edit`, `list` and `doctor`.
+//!
+//! Every test redirects `APPDATA` to a private temp directory and passes an
+//! explicit temp "Desktop" through the command seams, so neither the real
+//! config store nor the real Desktop is ever touched. The process-global
+//! environment lock is shared with all other tests that mutate `APPDATA`.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+use stirlink::commands::doctor::DoctorReport;
+use stirlink::commands::edit::EditParams;
+use stirlink::config::{self, Link};
+
+fn env_lock() -> MutexGuard<'static, ()> {
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+    ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+struct Fixture {
+    root: PathBuf,
+}
+
+impl Fixture {
+    fn new(tag: &str) -> Self {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "stirlink-commands-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(root.join("appdata")).unwrap();
+        std::fs::create_dir_all(root.join("desktop")).unwrap();
+        Self { root }
+    }
+
+    fn appdata(&self) -> PathBuf {
+        self.root.join("appdata")
+    }
+
+    fn desktop(&self) -> PathBuf {
+        self.root.join("desktop")
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn sample_link(id: &str, name: &str, exec: &str) -> Link {
+    Link {
+        id: id.to_string(),
+        name: name.to_string(),
+        icon: PathBuf::new(),
+        exec: exec.to_string(),
+        args: "--arg".to_string(),
+        cwd: None,
+        app_id: format!("Stirlink.{id}"),
+        window_match: None,
+        created_at: "2026-11-29T00:00:00Z".to_string(),
+    }
+}
+
+fn write_fixture_link(fixture: &Fixture, link: &Link) -> Link {
+    std::fs::create_dir_all(fixture.appdata().join("stirlink").join("icons")).unwrap();
+    let icon = fixture
+        .appdata()
+        .join("stirlink")
+        .join("icons")
+        .join(format!("{}.ico", link.id));
+    std::fs::write(&icon, b"ICO").unwrap();
+    let mut link = link.clone();
+    link.icon = icon;
+    config::save(&link, true).unwrap();
+    stirlink::shortcut::create_or_replace_in(&link, &fixture.desktop()).unwrap();
+    link
+}
+
+fn shortcut_exists(fixture: &Fixture, link: &Link) -> bool {
+    stirlink::shortcut::shortcut_path(link, &fixture.desktop()).is_file()
+}
+
+#[test]
+fn remove_missing_is_idempotent() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("remove-missing");
+    std::env::set_var("APPDATA", fixture.appdata());
+
+    // Twice, to prove missing configs are a no-op both on first and repeat call.
+    stirlink::commands::remove::run_with_desktop("does-not-exist", &fixture.desktop()).unwrap();
+    stirlink::commands::remove::run_with_desktop("does-not-exist", &fixture.desktop()).unwrap();
+}
+
+#[test]
+fn remove_deletes_config_icon_and_shortcut() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("remove-existing");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = sample_link("remove-me", "Remove Me", "where.exe");
+    let link = write_fixture_link(&fixture, &link);
+
+    assert!(shortcut_exists(&fixture, &link));
+    stirlink::commands::remove::run_with_desktop("remove-me", &fixture.desktop()).unwrap();
+
+    assert!(config::load("remove-me").is_err());
+    assert!(!shortcut_exists(&fixture, &link));
+    assert!(!link.icon.exists());
+}
+
+#[test]
+fn doctor_reports_missing_exe() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("doctor-missing-exe");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = sample_link(
+        "doctor-missing",
+        "Doctor Missing",
+        "definitely-not-a-real-exe-xyz",
+    );
+    let _link = write_fixture_link(&fixture, &link);
+
+    let report: DoctorReport =
+        stirlink::commands::doctor::run_with_desktop(&fixture.desktop()).unwrap();
+    assert_eq!(report.total, 1);
+    assert_eq!(
+        report.missing_exe,
+        vec!["doctor-missing".to_string()],
+        "report: {report:?}"
+    );
+    assert!(report.missing_icon.is_empty());
+    assert!(report.missing_shortcut.is_empty());
+    assert!(report.stale_target.is_empty());
+}
+
+#[test]
+fn doctor_reports_missing_icon_and_shortcut_and_stale_target() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("doctor-assets");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = sample_link("doctor-assets", "Doctor Assets", "where.exe");
+    let link = write_fixture_link(&fixture, &link);
+
+    // Break the cached icon, the .lnk, then restore the .lnk with a stale target.
+    std::fs::remove_file(&link.icon).unwrap();
+    let lnk = stirlink::shortcut::shortcut_path(&link, &fixture.desktop());
+    std::fs::remove_file(&lnk).unwrap();
+    let report = stirlink::commands::doctor::run_with_desktop(&fixture.desktop()).unwrap();
+    assert_eq!(report.missing_icon, vec![link.id.clone()]);
+    assert_eq!(report.missing_shortcut, vec![link.id.clone()]);
+
+    stirlink::shortcut::create_or_replace_in_with_target(
+        &link,
+        &fixture.desktop(),
+        Path::new("C:\\ stale\\stirlink.exe"),
+    )
+    .unwrap();
+    let report = stirlink::commands::doctor::run_with_desktop(&fixture.desktop()).unwrap();
+    assert_eq!(report.stale_target, vec![link.id.clone()]);
+}
+
+#[test]
+fn edit_updates_name_and_rewrites_shortcut() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("edit-name");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = sample_link("edit-me", "Old Name", "where.exe");
+    let link = write_fixture_link(&fixture, &link);
+
+    let changes = EditParams::new().name("New Name: v2");
+    stirlink::commands::edit::run_with_desktop("edit-me", changes, &fixture.desktop()).unwrap();
+
+    let updated = config::load("edit-me").unwrap();
+    assert_eq!(updated.name, "New Name: v2");
+    assert_eq!(updated.exec, link.exec);
+    assert_eq!(updated.args, link.args);
+    assert_eq!(updated.app_id, link.app_id);
+    assert_eq!(updated.created_at, link.created_at);
+
+    // Shortcut file is named after the new display name using the shared
+    // sanitizer, and the old one is gone.
+    let old = stirlink::shortcut::shortcut_path(&link, &fixture.desktop());
+    let expected = stirlink::shortcut::shortcut_path(&updated, &fixture.desktop());
+    assert_ne!(old, expected);
+    assert!(!old.exists());
+    assert!(
+        expected.is_file(),
+        "missing rewritten shortcut: {}",
+        expected.display()
+    );
+    assert!(
+        stirlink::shortcut::read_target(&expected)
+            .unwrap()
+            .ends_with("stirlink.exe"),
+        "rewritten shortcut must target the installed launcher"
+    );
+}
+
+#[test]
+fn edit_applies_only_provided_fields() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("edit-fields");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = sample_link("edit-fields", "Fields", "where.exe");
+    let _link = write_fixture_link(&fixture, &link);
+
+    let changes = EditParams::new()
+        .exec("cmd.exe")
+        .args("new args")
+        .cwd(fixture.root.clone());
+    stirlink::commands::edit::run_with_desktop("edit-fields", changes, &fixture.desktop()).unwrap();
+    let updated = config::load("edit-fields").unwrap();
+    assert_eq!(updated.name, "Fields");
+    assert_eq!(updated.exec, "cmd.exe");
+    assert_eq!(updated.args, "new args");
+    assert_eq!(updated.cwd, Some(fixture.root.clone()));
+}
+
+#[test]
+fn edit_rejects_unresolvable_exec_without_mutating_config() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("edit-bad-exec");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let link = sample_link("edit-bad", "Bad Exec", "where.exe");
+    let _link = write_fixture_link(&fixture, &link);
+
+    let changes = EditParams::new().exec("definitely-not-a-real-exe-xyz");
+    assert!(
+        stirlink::commands::edit::run_with_desktop("edit-bad", changes, &fixture.desktop()).is_err()
+    );
+    assert_eq!(config::load("edit-bad").unwrap().exec, "where.exe");
+}
+
+#[test]
+fn list_is_callable_with_empty_store() {
+    let _guard = env_lock();
+    let fixture = Fixture::new("list-empty");
+    std::env::set_var("APPDATA", fixture.appdata());
+    let _ = fixture;
+    // `list::run` prints a table; it must not fail on an empty/missing store.
+    // Output is intentionally not captured: its format is a presentation detail.
+    stirlink::commands::list::run().unwrap();
+}

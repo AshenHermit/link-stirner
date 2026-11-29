@@ -1,7 +1,11 @@
 //! Command implementations shared by the CLI and the interactive TUI.
 
 pub mod create;
+pub mod doctor;
+pub mod edit;
 pub mod launch;
+pub mod list;
+pub mod remove;
 pub mod sync;
 
 use std::fmt;

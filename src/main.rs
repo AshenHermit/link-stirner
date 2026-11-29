@@ -15,6 +15,26 @@ fn main() -> ExitCode {
         Command::Sync => sync::run().map(|count| {
             println!("rewrote {count} shortcut(s)");
         }),
+        Command::Remove { id } => stirlink::commands::remove::run(&id),
+        Command::Edit {
+            id,
+            name,
+            icon,
+            exec,
+            args,
+            cwd,
+        } => stirlink::commands::edit::run(
+            &id,
+            stirlink::commands::edit::EditParams {
+                name,
+                icon,
+                exec,
+                args,
+                cwd,
+            },
+        ),
+        Command::List => stirlink::commands::list::run(),
+        Command::Doctor => stirlink::commands::doctor::run().map(|_| ()),
         Command::Launch { id } => stirlink::commands::launch::run(&id),
         Command::Install { from, self_flag } => {
             let source = match (from, self_flag) {
@@ -39,11 +59,7 @@ fn main() -> ExitCode {
         }
         other => {
             todo_command(match &other {
-                Command::Remove { .. } => "remove",
-                Command::Edit { .. } => "edit",
-                Command::List => "list",
                 Command::Run { .. } => "run",
-                Command::Doctor => "doctor",
                 Command::Interactive => "interactive",
                 _ => unreachable!("handled above"),
             });
