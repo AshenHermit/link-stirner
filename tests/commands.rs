@@ -286,6 +286,10 @@ fn edit_name_renames_existing_shortcut() {
     let stored = write_fixture_link(&fixture, &link);
     let old = stirlink::shortcut::shortcut_path(&stored, &fixture.desktop());
     assert!(old.is_file());
+    // A name-only edit must rename the existing file, not rewrite then
+    // rename: Explorer treats a rewrite as delete+create and drops the
+    // icon's position on the Desktop.
+    let bytes_before = std::fs::read(&old).unwrap();
 
     stirlink::commands::edit::run_with_desktop(
         "edit-rename",
@@ -298,6 +302,11 @@ fn edit_name_renames_existing_shortcut() {
     let new = stirlink::shortcut::shortcut_path(&updated, &fixture.desktop());
     assert!(!old.exists(), "old .lnk must be gone after rename");
     assert!(new.is_file(), "renamed .lnk must exist");
+    assert_eq!(
+        std::fs::read(&new).unwrap(),
+        bytes_before,
+        "name-only edit must rename the existing .lnk without rewriting it"
+    );
     assert!(stirlink::shortcut::read_target(&new)
         .unwrap()
         .to_string_lossy()

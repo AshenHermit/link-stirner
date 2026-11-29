@@ -105,6 +105,16 @@ pub fn run_with_desktop(id: &str, changes: EditParams, desktop: &Path) -> Result
     // Kept so a failed config save can restore the previous shortcut bytes.
     let original = link.clone();
 
+    // A name-only edit must never touch the .lnk bytes: rewriting an
+    // existing shortcut via IPersistFile::Save makes Explorer treat it as
+    // delete+create, which drops its Desktop icon position. Renaming the
+    // file is enough — the visible label comes from the filename.
+    let name_only = changes.name.is_some()
+        && changes.icon.is_none()
+        && changes.exec.is_none()
+        && changes.args.is_none()
+        && changes.cwd.is_none();
+
     if let Some(name) = changes.name {
         link.name = name;
     }
@@ -149,7 +159,9 @@ pub fn run_with_desktop(id: &str, changes: EditParams, desktop: &Path) -> Result
     // position; write-new + delete-old would make Explorer treat it as new.
     let old_path = shortcut::shortcut_path(&original, desktop);
     let desired_path = shortcut::shortcut_path(&link, desktop);
-    let actual_path = if old_path == desired_path {
+    let actual_path = if name_only {
+        shortcut::rename_shortcut(&old_path, &desired_path)?
+    } else if old_path == desired_path {
         shortcut::create_or_replace_at(&link, &desired_path)?;
         desired_path
     } else {

@@ -228,6 +228,25 @@ pub fn rename_shortcut(old: &Path, desired: &Path) -> Result<PathBuf, ShortcutEr
     }
 
     move_file(old, &candidate)?;
+    // Tell the shell this was a rename, not a delete + create. Without this
+    // Explorer re-adds the icon at the end of the Desktop grid and loses
+    // the user's chosen position. Only notify on Windows: elsewhere there
+    // is no shell view to update.
+    #[cfg(windows)]
+    {
+        use windows::core::HSTRING;
+        use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_RENAMEITEM, SHCNF_PATHW};
+        let old_w = HSTRING::from(old.to_string_lossy().as_ref());
+        let new_w = HSTRING::from(candidate.to_string_lossy().as_ref());
+        unsafe {
+            SHChangeNotify(
+                SHCNE_RENAMEITEM,
+                SHCNF_PATHW,
+                Some(old_w.as_ptr() as *const core::ffi::c_void),
+                Some(new_w.as_ptr() as *const core::ffi::c_void),
+            );
+        }
+    }
     Ok(candidate)
 }
 
