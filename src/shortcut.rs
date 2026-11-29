@@ -50,25 +50,33 @@ impl From<io::Error> for ShortcutError {
 
 /// Fixed install path: `%LOCALAPPDATA%\stirlink\stirlink.exe`.
 ///
-/// On Windows the known folder is queried rather than trusting an environment
-/// variable; non-Windows hosts fall back to `LOCALAPPDATA` (or a literal
-/// `%LOCALAPPDATA%`) so path tests still run.
-pub fn installed_exe() -> PathBuf {
+/// Fallible form used by writers so a failed known-folder query never yields
+/// a shortcut pointing at a literal `%LOCALAPPDATA%` directory.
+pub fn try_installed_exe() -> Result<PathBuf, ShortcutError> {
     #[cfg(windows)]
     {
-        known_folder(&windows::Win32::UI::Shell::FOLDERID_LocalAppData)
-            .unwrap_or_else(|_| PathBuf::from("%LOCALAPPDATA%"))
-            .join("stirlink")
-            .join("stirlink.exe")
+        Ok(
+            known_folder(&windows::Win32::UI::Shell::FOLDERID_LocalAppData)?
+                .join("stirlink")
+                .join("stirlink.exe"),
+        )
     }
     #[cfg(not(windows))]
     {
-        std::env::var_os("LOCALAPPDATA")
+        // Non-Windows hosts have no shell known folders; tests only need path
+        // logic, so a literal fallback is kept for this stub.
+        Ok(std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("%LOCALAPPDATA%"))
             .join("stirlink")
-            .join("stirlink.exe")
+            .join("stirlink.exe"))
     }
+}
+
+/// Fixed install path, panicking only if the host cannot resolve it.
+/// Prefer [`try_installed_exe`] in fallible code paths.
+pub fn installed_exe() -> PathBuf {
+    try_installed_exe().expect("cannot resolve install directory")
 }
 
 /// Desktop directory from the shell known folder API.
@@ -107,14 +115,21 @@ fn known_folder(id: *const windows::core::GUID) -> Result<PathBuf, ShortcutError
 /// Copy `from` (typically `std::env::current_exe()` for `install --self`) to
 /// the fixed install path. Copying onto the running executable is a no-op.
 pub fn install_exe(from: &Path) -> Result<PathBuf, ShortcutError> {
-    let dst = installed_exe();
+    let dst = try_installed_exe()?;
+    let dir = dst
+        .parent()
+        .ok_or_else(|| ShortcutError::Invalid("install path has no parent".to_string()))?;
+    install_exe_to(from, dir)
+}
+
+/// Copy `from` into `install_dir` as `stirlink.exe`; path-injectable seam
+/// used by tests so they never touch the real install location.
+pub fn install_exe_to(from: &Path, install_dir: &Path) -> Result<PathBuf, ShortcutError> {
+    let dst = install_dir.join("stirlink.exe");
     if from == dst {
         return Ok(dst);
     }
-    let parent = dst
-        .parent()
-        .ok_or_else(|| ShortcutError::Invalid("install path has no parent".to_string()))?;
-    fs::create_dir_all(parent)?;
+    fs::create_dir_all(install_dir)?;
     fs::copy(from, &dst)?;
     Ok(dst)
 }
@@ -185,7 +200,7 @@ fn write_shell_link(link: &Link, path: &Path) -> Result<(), ShortcutError> {
             unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }
                 .map_err(|err| ShortcutError::Com(format!("CoCreateInstance: {err}")))?;
 
-        let target = installed_exe();
+        let target = try_installed_exe()?;
         let args = format!("--launch {}", link.id);
         // `create` caches the ICO as `<icons>/<id>.ico`; derive it from the
         // current config dir so a moved APPDATA never leaves a stale icon.

@@ -1,55 +1,70 @@
-use std::path::Path;
+use std::process::ExitCode;
 
 use stirlink::cli::{parse_args, Command};
+use stirlink::commands::create::CreateParams;
+use stirlink::commands::sync;
+use stirlink::commands::CmdError;
+use stirlink::shortcut;
 
-fn main() {
+fn main() -> ExitCode {
     let cli = parse_args();
-    match cli.command {
-        Command::Create { id, name, icon, exec, args, cwd, force } => todo_command(
-            "create",
-            &format!(
-                "id={id} name={name} icon={} exec={exec} args={args} cwd={} force={force}",
-                opt_path(icon.as_deref()),
-                opt_path(cwd.as_deref()),
-            ),
-        ),
-        Command::Remove { id } => todo_command("remove", &format!("id={id}")),
-        Command::Edit { id, name, icon, exec, args, cwd } => todo_command(
-            "edit",
-            &format!(
-                "id={id} name={} icon={} exec={} args={} cwd={}",
-                opt_str(name.as_deref()),
-                opt_path(icon.as_deref()),
-                opt_str(exec.as_deref()),
-                opt_str(args.as_deref()),
-                opt_path(cwd.as_deref()),
-            ),
-        ),
-        Command::List => todo_command("list", ""),
-        Command::Run { id } => todo_command("run", &format!("id={id}")),
-        Command::Sync => todo_command("sync", ""),
-        Command::Doctor => todo_command("doctor", ""),
-        Command::Install { from, self_flag } => todo_command(
-            "install",
-            &format!("from={} self={self_flag}", opt_path(from.as_deref())),
-        ),
-        Command::Launch { id } => todo_command("launch", &format!("id={id}")),
-        Command::Interactive => todo_command("interactive", ""),
+    let result = match cli.command {
+        command @ Command::Create { .. } => {
+            stirlink::commands::create::run(CreateParams::from(command))
+        }
+        Command::Sync => sync::run().map(|count| {
+            println!("rewrote {count} shortcut(s)");
+        }),
+        Command::Install { from, self_flag } => {
+            let source = match (from, self_flag) {
+                (Some(path), false) => path,
+                (None, true) => match std::env::current_exe() {
+                    Ok(path) => path,
+                    Err(err) => {
+                        eprintln!("cannot determine running executable: {err}");
+                        return ExitCode::from(1);
+                    }
+                },
+                _ => {
+                    eprintln!("install requires --from <path> or --self");
+                    return ExitCode::from(1);
+                }
+            };
+            shortcut::install_exe(&source)
+                .map(|dst| {
+                    println!("installed to {}", dst.display());
+                })
+                .map_err(CmdError::from)
+        }
+        other => {
+            todo_command(match &other {
+                Command::Remove { .. } => "remove",
+                Command::Edit { .. } => "edit",
+                Command::List => "list",
+                Command::Run { .. } => "run",
+                Command::Doctor => "doctor",
+                Command::Launch { .. } => "launch",
+                Command::Interactive => "interactive",
+                _ => unreachable!("handled above"),
+            });
+            Ok(())
+        }
+    };
+
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        // System/COM failures map to 2; input/config failures map to 1.
+        Err(CmdError::Shortcut(err)) => {
+            eprintln!("error: {err}");
+            ExitCode::from(2)
+        }
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::from(1)
+        }
     }
 }
 
-fn todo_command(name: &str, details: &str) {
-    if details.is_empty() {
-        println!("TODO: {name} not implemented yet");
-    } else {
-        println!("TODO: {name} not implemented yet: {details}");
-    }
-}
-
-fn opt_str(value: Option<&str>) -> String {
-    value.unwrap_or("<none>").to_string()
-}
-
-fn opt_path(value: Option<&Path>) -> String {
-    value.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "<none>".to_string())
+fn todo_command(name: &str) {
+    println!("TODO: {name} not implemented yet");
 }
