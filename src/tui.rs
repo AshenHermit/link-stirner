@@ -85,6 +85,9 @@ fn execute(action: &str) -> Result<(), RunError> {
         }
         "edit" => edit_link()?,
         "list" => list::run()?,
+        // Menu keeps the brief's "run" label but goes straight to the real
+        // launch path: CLI `run <id>` is still a TODO stub, so this is the
+        // working equivalent rather than a second execution path.
         "run" => {
             let id = ask("id", None)?;
             launch::run(&id)?;
@@ -149,6 +152,33 @@ fn field_default(link: &Link, field: &str) -> String {
     }
 }
 
+/// Default shown by an edit prompt. `icon` deliberately has no default:
+/// `link.icon` is the cached ICO under `%APPDATA%\stirlink\icons`, but
+/// `edit::run` treats the `icon` input as a *source* image and calls
+/// `icon::prepare` on it. Showing the cached path would invite re-preparing a
+/// generated ICO; an empty answer means "keep the current icon".
+fn edit_default(link: &Link, field: &str) -> String {
+    if field == "icon" {
+        return String::new();
+    }
+    field_default(link, field)
+}
+
+/// Pure change detection for an edit answer. Both sides are trimmed: stored
+/// values with stray whitespace must not look "changed" when accepted, and an
+/// answer padded with whitespace must not be silently treated as unchanged.
+/// Returns the trimmed new value, or `None` when the field should be left
+/// alone. An empty icon answer naturally yields `None` because its default is
+/// the empty string.
+pub fn edit_change(answer: &str, current: &str) -> Option<String> {
+    let answer = answer.trim();
+    if answer == current.trim() {
+        None
+    } else {
+        Some(answer.to_string())
+    }
+}
+
 /// Edit prompts with current values as defaults and submits only fields the
 /// user actually changed.
 fn edit_link() -> Result<(), RunError> {
@@ -161,16 +191,17 @@ fn edit_link() -> Result<(), RunError> {
     let mut changes = edit::EditParams::new();
     // Read each field separately so unchanged values stay `None`.
     for field in ["name", "icon", "exec", "args"] {
-        let current = field_default(&link, field);
+        let current = edit_default(&link, field);
         let answer = ask(field, Some(&current))?;
-        if answer == current {
-            continue;
-        }
+        let changed = match edit_change(&answer, &current) {
+            Some(value) => value,
+            None => continue,
+        };
         match field {
-            "name" => changes = changes.name(answer),
-            "icon" => changes = changes.icon(PathBuf::from(answer)),
-            "exec" => changes = changes.exec(answer),
-            "args" => changes = changes.args(answer),
+            "name" => changes = changes.name(changed),
+            "icon" => changes = changes.icon(PathBuf::from(changed)),
+            "exec" => changes = changes.exec(changed),
+            "args" => changes = changes.args(changed),
             _ => unreachable!(),
         }
     }
