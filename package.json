@@ -5,9 +5,10 @@
   "bin": { "stirlink": "./stirlink.exe" },
   "os": ["win32"],
   "cpu": ["x64"],
-  "files": ["stirlink.exe", "README.md"],
+  "files": ["stirlink.exe", "README.md", "scripts/fix-npm-shim.js"],
   "engines": { "node": ">=20" },
   "scripts": {
+    "postinstall": "node scripts/fix-npm-shim.js",
     "dev": "cargo run --",
     "build:debug": "cargo build",
     "build:release": "cargo build --release --target x86_64-pc-windows-msvc",

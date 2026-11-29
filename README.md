@@ -67,6 +67,12 @@ The binary is also published as `@ashenhermit/link-stirner`:
 npm install -g @ashenhermit/link-stirner
 ```
 
+This puts `stirlink` on your PATH via npm's global bin directory. A
+`postinstall` script fixes the generated command shims so they call the
+packaged `.exe` directly; no PATH edit is needed. After publishing a new
+release, remove an older global install first (`npm uninstall -g
+@ashenhermit/link-stirner`) if reinstalling reports `EEXIST` on the shim.
+
 ## Quick start
 
 Create a launcher for a work project:
