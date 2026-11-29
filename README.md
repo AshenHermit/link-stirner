@@ -117,13 +117,14 @@ All of `--name`, `--icon`, `--exec`, and `--args` are required for `create`; the
 stirlink create dev-tools --name "Dev Tools" --icon .\tools.png --exec cmd --args "/k cd C:\Tools" --cwd C:\Tools --force
 ```
 
-`--via-conhost` launches console apps (for example `fresh.exe`) through
-`conhost.exe`, giving them a dedicated `ConsoleWindowClass` window and their own
-taskbar button instead of grouping with other consoles. The launch mode picks
-the real window (skipping the zero-sized `PseudoConsoleWindow` placeholder) and
-re-stamps the identity repeatedly for several seconds, because apps like Fresh
-clear their AppID during an extended startup. GUI apps (like VS Code) do not need
-this flag.
+Console apps (PE subsystem CUI, e.g. `fresh.exe`) are detected automatically and
+launched through `conhost.exe`, giving them a dedicated `ConsoleWindowClass`
+window and their own taskbar button instead of grouping with other consoles.
+GUI apps (subsystem GUI, like VS Code) are launched directly. `--via-conhost`
+forces the dedicated-console mode when auto-detection is not enough. The launch
+mode picks the real window (skipping the zero-sized `PseudoConsoleWindow`
+placeholder) and re-stamps the identity repeatedly for several seconds, because
+apps like Fresh clear their AppID during an extended startup.
 
 ### Editing links
 

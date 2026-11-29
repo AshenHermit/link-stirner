@@ -154,6 +154,41 @@ pub fn resolve_exe(name: &str) -> Result<PathBuf, ResolveError> {
     Ok(lines[0].clone())
 }
 
+/// Windows PE subsystem value (2 = GUI, 3 = console). Pure and testable.
+fn pe_subsystem(bytes: &[u8]) -> Option<u16> {
+    let read_u16 = |at: usize| -> Option<u16> {
+        let raw = bytes.get(at..at + 2)?;
+        Some(u16::from_le_bytes([raw[0], raw[1]]))
+    };
+    let read_u32 = |at: usize| -> Option<u32> {
+        let raw = bytes.get(at..at + 4)?;
+        Some(u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))
+    };
+    if bytes.first() != Some(&b'M') || bytes.get(1) != Some(&b'Z') {
+        return None;
+    }
+    let pe = read_u32(0x3c)? as usize;
+    if bytes.get(pe..pe + 4)? != b"PE\0\0" {
+        return None;
+    }
+    // COFF header is 20 bytes; the optional header follows it. Subsystem sits
+    // at offset 68 in both PE32 (0x10b) and PE32+ (0x20b).
+    let optional = pe + 24;
+    match read_u16(optional)? {
+        0x10b | 0x20b => read_u16(optional + 68),
+        _ => None,
+    }
+}
+
+/// Does `exe` target the Windows console subsystem? Used to give console apps
+/// a dedicated window automatically, without requiring `--via-conhost`.
+pub fn is_console_executable(exe: &Path) -> bool {
+    std::fs::read(exe)
+        .ok()
+        .and_then(|bytes| pe_subsystem(&bytes))
+        == Some(3)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,6 +258,33 @@ mod tests {
         std::fs::write(bin.join("code.bat"), "@echo shim").unwrap();
         std::fs::create_dir_all(bin.join("Code.exe")).unwrap();
         assert!(sibling_exe(&bin.join("code.bat")).is_none());
+    }
+
+    fn pe_image(subsystem: u16) -> Vec<u8> {
+        let mut bytes = vec![0u8; 160];
+        bytes[0] = b'M';
+        bytes[1] = b'Z';
+        bytes[0x3c..0x40].copy_from_slice(&64u32.to_le_bytes());
+        bytes[64..68].copy_from_slice(b"PE\0\0");
+        // Optional header starts at 88; both PE32 and PE32+ store Subsystem
+        // at offset 68 within it.
+        bytes[88..90].copy_from_slice(&0x20bu16.to_le_bytes());
+        bytes[156..158].copy_from_slice(&subsystem.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn pe_subsystem_distinguishes_console_from_gui() {
+        assert_eq!(super::pe_subsystem(&pe_image(3)), Some(3));
+        assert_eq!(super::pe_subsystem(&pe_image(2)), Some(2));
+    }
+
+    #[test]
+    fn pe_subsystem_rejects_truncated_or_invalid_headers() {
+        assert_eq!(super::pe_subsystem(&pe_image(3)[..100]), None);
+        let mut bad = pe_image(3);
+        bad[64] = b'X';
+        assert_eq!(super::pe_subsystem(&bad), None);
     }
 
     #[test]

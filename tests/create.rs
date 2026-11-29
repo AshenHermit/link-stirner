@@ -205,6 +205,33 @@ fn png_to_multi_ico_has_six_png_entries_at_expected_sizes() {
 }
 
 #[test]
+fn create_detects_console_subsystem_automatically() {
+    let _guard = env_lock();
+    let appdata = appdata_unlocked();
+
+    // Real system binaries: where.exe is a console-subsystem image, notepad.exe
+    // is a GUI-subsystem image. No flag must be needed for the console case.
+    let icon = valid_icon(appdata, "console-detect.ico");
+
+    for (id, exe, expected) in [
+        ("console-detect-test", "where.exe", true),
+        ("gui-detect-test", "notepad.exe", false),
+    ] {
+        let params = CreateParams::new(id)
+            .name("Detected")
+            .icon(&icon)
+            .exec(exe)
+            .args("--restore");
+        stirlink::commands::create::run(params).unwrap();
+        assert_eq!(
+            stirlink::config::load(id).unwrap().via_conhost,
+            expected,
+            "{id}"
+        );
+    }
+}
+
+#[test]
 fn create_uses_derived_pascal_case_app_id() {
     let _guard = env_lock();
     let appdata = appdata_unlocked();

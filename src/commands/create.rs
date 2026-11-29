@@ -153,7 +153,11 @@ pub fn run(params: CreateParams) -> Result<(), CmdError> {
     }
 
     // Resolve before writing anything so a bad exe never leaves a config behind.
-    resolve::resolve_exe(&params.exec)?;
+    let exe = resolve::resolve_exe(&params.exec)?;
+    // Console apps need a dedicated conhost window to get their own taskbar
+    // button. Auto-detect the PE subsystem so TUI/CLI creation works without
+    // an explicit flag; GUI apps keep the normal launch path.
+    let via_conhost = params.via_conhost || resolve::is_console_executable(&exe);
     let cached_icon = icon::prepare(&icon_src, &params.id)?;
 
     let link = Link {
@@ -164,7 +168,7 @@ pub fn run(params: CreateParams) -> Result<(), CmdError> {
         args: params.args,
         cwd: params.cwd,
         app_id,
-        via_conhost: params.via_conhost,
+        via_conhost,
         window_match: None,
         created_at: chrono::Utc::now().to_rfc3339(),
     };
