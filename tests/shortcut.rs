@@ -1,7 +1,23 @@
 //! Cross-platform-safe tests for install-path logic. COM shortcut writing is
 //! verified manually on Windows (see task-5-report.md).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use stirlink::config::Link;
+
+fn link(id: &str, name: &str) -> Link {
+    Link {
+        id: id.to_string(),
+        name: name.to_string(),
+        icon: PathBuf::from("icon.ico"),
+        exec: "code".to_string(),
+        args: String::new(),
+        cwd: None,
+        app_id: "Hermit.Test".to_string(),
+        window_match: None,
+        created_at: "2026-01-01".to_string(),
+    }
+}
 
 /// Temp source file and isolated install dir, removed on drop even on panic.
 struct TempInstallFixture {
@@ -35,6 +51,17 @@ impl Drop for TempInstallFixture {
         let root = self.source.parent().unwrap();
         let _ = std::fs::remove_dir_all(root);
     }
+}
+
+#[test]
+fn shortcut_filename_uses_display_name_and_id() {
+    let desktop = Path::new("C:\\Users\\hermit\\Desktop");
+    let path = stirlink::shortcut::shortcut_path(&link("vscode-work", "Work Project"), desktop);
+    assert_eq!(
+        path,
+        desktop.join("Work Project (vscode-work).lnk"),
+        "display name must appear in the .lnk filename; id keeps it unique"
+    );
 }
 
 #[test]

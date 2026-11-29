@@ -182,11 +182,12 @@ fn edit_updates_name_and_rewrites_shortcut() {
     assert_eq!(updated.app_id, link.app_id);
     assert_eq!(updated.created_at, link.created_at);
 
-    // Shortcut filename is keyed by id, so a rename keeps the same .lnk.
+    // A rename renames the .lnk and removes the old file.
     let old = stirlink::shortcut::shortcut_path(&link, &fixture.desktop());
     let expected = stirlink::shortcut::shortcut_path(&updated, &fixture.desktop());
-    assert_eq!(old, expected);
-    assert_eq!(old.file_name().unwrap(), "edit-me.lnk");
+    assert_eq!(old.file_name().unwrap(), "Old Name (edit-me).lnk");
+    assert_eq!(expected.file_name().unwrap(), "New Name_ v2 (edit-me).lnk");
+    assert!(!old.exists(), "stale shortcut must be removed after rename");
     assert!(
         expected.is_file(),
         "missing rewritten shortcut: {}",
@@ -248,7 +249,7 @@ fn list_is_callable_with_empty_store() {
 }
 
 #[test]
-fn shortcut_path_is_keyed_by_id_not_display_name() {
+fn shortcut_path_uses_name_with_id_suffix() {
     let _guard = env_lock();
     let fixture = Fixture::new("id-filenames");
     std::env::set_var("APPDATA", fixture.appdata());
@@ -257,8 +258,8 @@ fn shortcut_path_is_keyed_by_id_not_display_name() {
 
     let p1 = stirlink::shortcut::shortcut_path(&one, &fixture.desktop());
     let p2 = stirlink::shortcut::shortcut_path(&two, &fixture.desktop());
-    assert_eq!(p1.file_name().unwrap(), "link-one.lnk");
-    assert_eq!(p2.file_name().unwrap(), "link-two.lnk");
+    assert_eq!(p1.file_name().unwrap(), "Same Display Name (link-one).lnk");
+    assert_eq!(p2.file_name().unwrap(), "Same Display Name (link-two).lnk");
     assert_ne!(p1, p2, "distinct ids must never share a shortcut file");
 
     // Sanitizer itself is unchanged and still collapses reserved characters.
@@ -292,7 +293,7 @@ fn remove_one_link_keeps_sibling_with_same_display_name() {
 }
 
 #[test]
-fn edit_rename_keeps_id_shortcut_and_does_not_touch_sibling() {
+fn edit_rename_rewrites_shortcut_and_does_not_touch_sibling() {
     let _guard = env_lock();
     let fixture = Fixture::new("collision-edit");
     std::env::set_var("APPDATA", fixture.appdata());
@@ -315,7 +316,10 @@ fn edit_rename_keeps_id_shortcut_and_does_not_touch_sibling() {
     .unwrap();
 
     assert_eq!(config::load("rename-one").unwrap().name, "Renamed: Name");
-    assert!(p1.is_file(), "id-based shortcut must survive rename");
+    let renamed =
+        stirlink::shortcut::shortcut_path(&config::load("rename-one").unwrap(), &fixture.desktop());
+    assert!(!p1.exists(), "old filename must be removed on rename");
+    assert!(renamed.is_file(), "renamed shortcut must exist");
     assert!(p2.is_file(), "sibling shortcut must not be deleted");
     assert_eq!(
         std::fs::read_dir(&fixture.desktop())

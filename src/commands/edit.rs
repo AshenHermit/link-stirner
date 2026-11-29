@@ -150,6 +150,14 @@ pub fn run_with_desktop(id: &str, changes: EditParams, desktop: &Path) -> Result
         return Err(err.into());
     }
 
+    // A display-name change renames the .lnk. Remove the old file only after
+    // both the shortcut and config are written, so a failed edit leaves both.
+    let old_path = shortcut::shortcut_path(&original, desktop);
+    let new_path = shortcut::shortcut_path(&link, desktop);
+    if old_path != new_path && old_path.is_file() {
+        let _ = std::fs::remove_file(&old_path);
+    }
+
     println!("updated link: {id}");
     Ok(())
 }

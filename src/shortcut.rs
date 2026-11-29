@@ -158,13 +158,17 @@ pub fn shortcut_filename(name: &str) -> String {
 
 /// `.lnk` path for `link` inside `desktop`.
 ///
-/// The filename comes from the link id, not the display name: ids are already
-/// restricted to `[a-z0-9-]+` by [`crate::config::validate_id`], so they are
-/// filesystem-safe, unique per link, and stable across renames. The `.lnk`
-/// already targets `--launch <id>`, so id-based naming keeps file and target
-/// coupled to the same identity.
+/// The display name is visible in the filename, with the id in parentheses so
+/// two links whose names sanitize to the same text never collide. The id is
+/// restricted to `[a-z0-9-]+` by [`crate::config::validate_id`], so it is
+/// filesystem-safe. The `.lnk` targets `--launch <id>`, keeping file, target
+/// and identity coupled.
 pub fn shortcut_path(link: &Link, desktop: &Path) -> PathBuf {
-    desktop.join(format!("{}.lnk", link.id))
+    desktop.join(format!(
+        "{} ({}).lnk",
+        shortcut_filename(&link.name),
+        link.id
+    ))
 }
 
 /// Create (or overwrite) the Desktop `.lnk` for `link`, returning its path.
@@ -332,10 +336,14 @@ fn write_shell_link(
         let args_w = HSTRING::from(args.as_str());
         let icon_w = HSTRING::from(icon.to_string_lossy().as_ref());
         let cwd_w = HSTRING::from(cwd.as_str());
+        let description_w = HSTRING::from(link.name.as_str());
 
         // SAFETY: all HSTRINGs outlive the calls; IShellLinkW copies the strings.
         unsafe {
             shell_link.SetPath(&target_w).map_err(com_err("SetPath"))?;
+            shell_link
+                .SetDescription(&description_w)
+                .map_err(com_err("SetDescription"))?;
             shell_link
                 .SetArguments(&args_w)
                 .map_err(com_err("SetArguments"))?;

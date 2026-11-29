@@ -51,8 +51,10 @@ Existing `.ico` files are copied verbatim.
 
 ## Notes
 
-- Desktop shortcut files are named `<id>.lnk` (e.g. `vscode-work.lnk`), not by
-  the display name given to `--name`.
+- Desktop shortcut files are named `<display name> (<id>).lnk` (e.g.
+  `Work Project (vscode-work).lnk`), so `--name` shows on the Desktop while the
+  id keeps it unique. The `.lnk` description also uses the display name. If the
+  name changes, run `stirlink sync` to rewrite the shortcut file.
 - `--force` on `create` overwrites an existing link config and shortcut.
 - `--exec` is resolved via PATH, preferring a real `.exe` over extensionless
   bash shims and `.cmd` wrappers (the VS Code case).
