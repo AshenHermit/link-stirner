@@ -1,0 +1,421 @@
+//! Locate a spawned app's main window and stamp its taskbar identity.
+//!
+//! The pure tree-matching helper [`match_candidates`] runs on every host;
+//! Win32 calls (Toolhelp, EnumWindows, COM property store) are isolated in
+//! `#[cfg(windows)]` blocks with non-Windows stubs so the rest of the crate
+//! stays portable.
+
+use std::fmt;
+#[cfg(not(windows))]
+use std::path::Path;
+
+/// Errors from window discovery and taskbar-identity stamping.
+#[derive(Debug)]
+pub enum WindowError {
+    /// Input problem, e.g. an empty executable path.
+    Invalid(String),
+    /// No visible window appeared before the timeout elapsed.
+    NotFound(String),
+    /// Win32 or COM failure (Windows only).
+    System(String),
+}
+
+impl fmt::Display for WindowError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(msg) => write!(f, "invalid window request: {msg}"),
+            Self::NotFound(msg) => write!(f, "window not found: {msg}"),
+            Self::System(msg) => write!(f, "window system error: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for WindowError {}
+
+/// One row of the fake/parent process tree: `(pid, parent_pid, image, title)`.
+pub type ProcessEntry = (u32, u32, String, String);
+
+/// Pure, testable candidate selection.
+///
+/// A candidate is a window-owning pid that is a descendant of `root_pid`
+/// (transitively, via the `parent` column) **or** whose image path equals
+/// `exe` (case-insensitive) — the latter covers processes reparented by the
+/// OS after launch. `hint`, when present, keeps only entries whose image or
+/// title contains the substring (case-insensitive).
+pub fn match_candidates(
+    entries: &[ProcessEntry],
+    root_pid: u32,
+    exe: &str,
+    hint: Option<&str>,
+) -> Vec<u32> {
+    let mut result = Vec::new();
+    let needle = hint.unwrap_or("").to_ascii_lowercase();
+
+    for &(pid, parent, ref image, ref title) in entries {
+        if pid == root_pid {
+            continue;
+        }
+        // Walk ancestors to see whether this pid descends from the root.
+        let mut ancestor = parent;
+        let mut descendant = false;
+        let mut seen = 0usize;
+        while ancestor != 0 && seen <= entries.len() {
+            if ancestor == root_pid {
+                descendant = true;
+                break;
+            }
+            let next = entries
+                .iter()
+                .find(|&&(p, _, _, _)| p == ancestor)
+                .map(|&(_, pp, _, _)| pp)
+                .unwrap_or(0);
+            if next == ancestor || next == 0 {
+                break;
+            }
+            ancestor = next;
+            seen += 1;
+        }
+
+        let same_exe = image.eq_ignore_ascii_case(exe) && !exe.is_empty();
+        if !descendant && !same_exe {
+            continue;
+        }
+        if !needle.is_empty()
+            && !image.to_ascii_lowercase().contains(&needle)
+            && !title.to_ascii_lowercase().contains(&needle)
+        {
+            continue;
+        }
+        result.push(pid);
+    }
+    result
+}
+
+#[cfg(not(windows))]
+pub fn find_window(
+    _pid: u32,
+    _exe_path: &Path,
+    _hint: Option<&str>,
+    _timeout_ms: u32,
+) -> Result<isize, WindowError> {
+    Err(WindowError::System(
+        "window detection requires Windows".to_string(),
+    ))
+}
+
+#[cfg(not(windows))]
+pub fn set_taskbar_identity(
+    _hwnd: isize,
+    _app_id: &str,
+    _icon_path: &Path,
+    _command: &str,
+    _display_name: &str,
+) -> Result<(), WindowError> {
+    Err(WindowError::System(
+        "window properties require Windows".to_string(),
+    ))
+}
+
+#[cfg(windows)]
+mod win {
+    use super::{match_candidates, ProcessEntry, WindowError};
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use std::path::{Path, PathBuf};
+    use std::time::Instant;
+
+    use windows::core::{GUID, PWSTR};
+    use windows::Win32::Foundation::{
+        CloseHandle, GetLastError, HWND, INVALID_HANDLE_VALUE, LPARAM, RECT, TRUE,
+    };
+    use windows::Win32::System::Com::StructuredStorage::{
+        PropVariantClear, PROPVARIANT, PROPVARIANT_0_0_0,
+    };
+    use windows::Win32::System::Com::{
+        CoInitializeEx, CoTaskMemAlloc, CoUninitialize, COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Variant::VT_LPWSTR;
+    use windows::Win32::UI::Shell::PropertiesSystem::{
+        IPropertyStore, SHGetPropertyStoreForWindow,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+        GetWindowThreadProcessId, IsWindowVisible,
+    };
+
+    /// Known property-store format id for AppUserModel properties.
+    const APP_USER_MODEL_FMTID: GUID =
+        GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3);
+
+    fn system_err(op: &str) -> WindowError {
+        // SAFETY: GetLastError is thread-local; call immediately after failure.
+        let err = unsafe { GetLastError() };
+        WindowError::System(format!("{op}: 0x{:08X}", err.0))
+    }
+
+    /// Walk the process snapshot and build `(pid, parent, image, title)` rows.
+    /// Titles are filled afterwards from windows; image is the exe basename.
+    fn process_entries() -> Result<Vec<ProcessEntry>, WindowError> {
+        // SAFETY: TH32CS_SNAPPROCESS creates a snapshot handle; close it below.
+        let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }
+            .map_err(|err| WindowError::System(format!("CreateToolhelp32Snapshot: {err}")))?;
+        if snapshot == INVALID_HANDLE_VALUE {
+            return Err(system_err("CreateToolhelp32Snapshot"));
+        }
+
+        let mut entries = Vec::new();
+        let mut proc_entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+        proc_entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+
+        // SAFETY: PROCESSENTRY32W.dwSize is set correctly; the snapshot handle
+        // is valid for the duration of both calls.
+        let mut ok = unsafe { Process32FirstW(snapshot, &mut proc_entry) }.is_ok();
+        while ok {
+            let image = wide_to_string(&proc_entry.szExeFile);
+            entries.push((
+                proc_entry.th32ProcessID,
+                proc_entry.th32ParentProcessID,
+                image,
+                String::new(),
+            ));
+            // SAFETY: same valid snapshot and struct as Process32FirstW.
+            ok = unsafe { Process32NextW(snapshot, &mut proc_entry) }.is_ok();
+        }
+        // SAFETY: snapshot handle no longer used.
+        unsafe { CloseHandle(snapshot) }.map_err(|err| {
+            WindowError::System(format!("CloseHandle(snapshot): {err}"))
+        })?;
+        Ok(entries)
+    }
+
+    fn wide_to_string(buf: &[u16]) -> String {
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        OsString::from_wide(&buf[..len]).to_string_lossy().into_owned()
+    }
+
+    fn wide_vec(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// Full image path of a process, used for the reparenting fallback.
+    fn process_image_path(pid: u32) -> Option<PathBuf> {
+        use windows::Win32::System::Diagnostics::ToolHelp::{
+            Module32FirstW, CreateToolhelp32Snapshot, MODULEENTRY32W, TH32CS_SNAPMODULE,
+        };
+        // SAFETY: snapshot handle closed below.
+        let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, pid) }.ok()?;
+        if snap == INVALID_HANDLE_VALUE {
+            unsafe { let _ = CloseHandle(snap); };
+            return None;
+        }
+        let mut module: MODULEENTRY32W = unsafe { std::mem::zeroed() };
+        module.dwSize = std::mem::size_of::<MODULEENTRY32W>() as u32;
+        // SAFETY: dwSize initialised; snapshot valid.
+        let ok = unsafe { Module32FirstW(snap, &mut module) }.is_ok();
+        // SAFETY: handle no longer needed.
+        unsafe { let _ = CloseHandle(snap); };
+        if !ok {
+            return None;
+        }
+        Some(PathBuf::from(wide_to_string(&module.szExePath)))
+    }
+
+    struct WindowInfo {
+        hwnd: HWND,
+        title: String,
+        class: String,
+        area: i64,
+    }
+
+    /// Collect all visible top-level windows with owning pid and area.
+    fn visible_windows() -> Result<Vec<(u32, WindowInfo)>, WindowError> {
+        struct Ctx {
+            windows: Vec<(u32, WindowInfo)>,
+        }
+        unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
+            let ctx = &mut *(lparam.0 as *mut Ctx);
+            if IsWindowVisible(hwnd) == TRUE {
+                let mut pid = 0u32;
+                // SAFETY: non-null out param; hwnd from EnumWindows.
+                GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                let title_len = GetWindowTextLengthW(hwnd) as usize;
+                let mut title_buf = vec![0u16; title_len + 1];
+                GetWindowTextW(hwnd, &mut title_buf);
+                let mut class_buf = [0u16; 256];
+                GetClassNameW(hwnd, &mut class_buf);
+                let mut rect = RECT::default();
+                let area = if GetWindowRect(hwnd, &mut rect).is_ok() {
+                    let w = (rect.right - rect.left).max(0) as i64;
+                    let h = (rect.bottom - rect.top).max(0) as i64;
+                    w.saturating_mul(h)
+                } else {
+                    0
+                };
+                ctx.windows.push((
+                    pid,
+                    WindowInfo {
+                        hwnd,
+                        title: wide_to_string(&title_buf),
+                        class: wide_to_string(&class_buf),
+                        area,
+                    },
+                ));
+            }
+            TRUE
+        }
+
+        let mut ctx = Ctx { windows: Vec::new() };
+        // SAFETY: callback reads only the stack-allocated ctx via lparam and
+        // returns immediately; EnumWindows waits for it to return.
+        unsafe {
+            EnumWindows(
+                Some(callback),
+                LPARAM(&mut ctx as *mut Ctx as isize),
+            )
+        }
+        .map_err(|err| WindowError::System(format!("EnumWindows: {err}")))?;
+        Ok(ctx.windows)
+    }
+
+    pub fn find_window(
+        pid: u32,
+        exe_path: &Path,
+        hint: Option<&str>,
+        timeout_ms: u32,
+    ) -> Result<isize, WindowError> {
+        let exe = exe_path.to_string_lossy().into_owned();
+        let deadline = Instant::now() + std::time::Duration::from_millis(timeout_ms as u64);
+
+        loop {
+            let entries = process_entries()?;
+            let candidates = match_candidates(&entries, pid, &exe, None);
+            let candidate_set: std::collections::HashSet<u32> = candidates.into_iter().collect();
+
+            let mut best: Option<WindowInfo> = None;
+            for (owner, info) in visible_windows()? {
+                let descendant = candidate_set.contains(&owner);
+                let same_image = process_image_path(owner)
+                    .map(|p| {
+                        p.to_string_lossy()
+                            .eq_ignore_ascii_case(&exe_path.to_string_lossy())
+                    })
+                    .unwrap_or(false);
+                if !descendant && !same_image {
+                    continue;
+                }
+                if let Some(h) = hint {
+                    let lower = h.to_ascii_lowercase();
+                    if !info.title.to_ascii_lowercase().contains(&lower)
+                        && !info.class.to_ascii_lowercase().contains(&lower)
+                    {
+                        continue;
+                    }
+                }
+                let keep = best
+                    .as_ref()
+                    .map(|b| info.area > b.area)
+                    .unwrap_or(true);
+                if keep {
+                    best = Some(info);
+                }
+            }
+
+            if let Some(best) = best {
+                return Ok(best.hwnd.0 as isize);
+            }
+            if Instant::now() >= deadline {
+                return Err(WindowError::NotFound(format!(
+                    "no visible window for pid {pid}, exe {exe}, hint {hint:?} after {timeout_ms}ms"
+                )));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+
+    /// Set all four AppUserModel window properties together. The last three
+    /// are a pair/group: setting RelaunchIconResource alone is ignored by
+    /// Windows, so every call writes all of them and commits once.
+    pub fn set_taskbar_identity(
+        hwnd: isize,
+        app_id: &str,
+        icon_path: &Path,
+        command: &str,
+        display_name: &str,
+    ) -> Result<(), WindowError> {
+        let icon = format!("{},0", icon_path.to_string_lossy());
+
+        // SAFETY: COM must be initialised on this thread for shell COM calls.
+        // S_OK means we own the init; S_FALSE means COM was already up.
+        let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        if hr.is_err() {
+            return Err(WindowError::System(format!("CoInitializeEx: {hr:?}")));
+        }
+        let own_init = hr == windows::core::HRESULT(0);
+
+        let result = (|| -> Result<(), WindowError> {
+            // SAFETY: SHGetPropertyStoreForWindow expects a valid HWND; caller
+            // supplies one obtained from EnumWindows.
+            let store: IPropertyStore = unsafe {
+                SHGetPropertyStoreForWindow(HWND(hwnd as *mut std::ffi::c_void))
+            }
+            .map_err(|err| {
+                WindowError::System(format!("SHGetPropertyStoreForWindow: {err:?}"))
+            })?;
+
+            let pairs: [(u32, &str); 4] = [
+                (5, app_id),
+                (2, command),
+                (4, display_name),
+                (3, &icon),
+            ];
+            for (pid, value) in pairs {
+                let key = windows::Win32::Foundation::PROPERTYKEY {
+                    fmtid: APP_USER_MODEL_FMTID,
+                    pid,
+                };
+                let wide = wide_vec(value);
+                // SAFETY: CoTaskMemAlloc buffer is copied into and owned by
+                // PROPVARIANT until PropVariantClear frees it.
+                unsafe {
+                    let bytes = wide.len() * 2;
+                    let buffer = CoTaskMemAlloc(bytes) as *mut u16;
+                    if buffer.is_null() {
+                        return Err(WindowError::System(format!(
+                            "CoTaskMemAlloc failed for property {pid}"
+                        )));
+                    }
+                    std::ptr::copy_nonoverlapping(wide.as_ptr(), buffer, wide.len());
+                    let mut prop: PROPVARIANT = std::mem::zeroed();
+                    let inner = &mut *prop.Anonymous.Anonymous;
+                    inner.vt = VT_LPWSTR;
+                    inner.Anonymous = PROPVARIANT_0_0_0 {
+                        pwszVal: PWSTR(buffer),
+                    };
+                    let set = store.SetValue(&key, &prop);
+                    let _ = PropVariantClear(&mut prop);
+                    set.map_err(|err| {
+                        WindowError::System(format!("SetValue(pid {pid}): {err:?}"))
+                    })?;
+                }
+            }
+            // SAFETY: store is a valid IPropertyStore obtained above; all
+            // values have been set before committing.
+            unsafe { store.Commit() }
+                .map_err(|err| WindowError::System(format!("IPropertyStore::Commit: {err:?}")))?;
+            Ok(())
+        })();
+
+        if own_init {
+            // SAFETY: balanced only when this call initialised COM.
+            unsafe { CoUninitialize() };
+        }
+        result
+    }
+}
+
+#[cfg(windows)]
+pub use win::{find_window, set_taskbar_identity};

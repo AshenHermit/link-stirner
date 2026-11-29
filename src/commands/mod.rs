@@ -1,6 +1,7 @@
 //! Command implementations shared by the CLI and the interactive TUI.
 
 pub mod create;
+pub mod launch;
 pub mod sync;
 
 use std::fmt;
@@ -9,6 +10,7 @@ use crate::config::ConfigError;
 use crate::icon::IconError;
 use crate::resolve::ResolveError;
 use crate::shortcut::ShortcutError;
+use crate::window::WindowError;
 
 /// Errors returned by command implementations.
 #[derive(Debug)]
@@ -23,6 +25,8 @@ pub enum CmdError {
     Resolve(ResolveError),
     /// Desktop shortcut failure.
     Shortcut(ShortcutError),
+    /// Window discovery / property-store failure.
+    Window(WindowError),
 }
 
 impl fmt::Display for CmdError {
@@ -33,6 +37,7 @@ impl fmt::Display for CmdError {
             Self::Icon(err) => write!(f, "{err}"),
             Self::Resolve(err) => write!(f, "{err}"),
             Self::Shortcut(err) => write!(f, "{err}"),
+            Self::Window(err) => write!(f, "{err}"),
         }
     }
 }
@@ -44,6 +49,7 @@ impl std::error::Error for CmdError {
             Self::Icon(err) => Some(err),
             Self::Resolve(err) => Some(err),
             Self::Shortcut(err) => Some(err),
+            Self::Window(err) => Some(err),
             Self::Invalid(_) => None,
         }
     }
@@ -70,5 +76,11 @@ impl From<ResolveError> for CmdError {
 impl From<ShortcutError> for CmdError {
     fn from(err: ShortcutError) -> Self {
         Self::Shortcut(err)
+    }
+}
+
+impl From<WindowError> for CmdError {
+    fn from(err: WindowError) -> Self {
+        Self::Window(err)
     }
 }

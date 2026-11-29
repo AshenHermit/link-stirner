@@ -21,6 +21,15 @@ fn parses_bare_invocation_as_none() {
 }
 
 #[test]
+fn parses_hidden_launch_flag_from_shortcut() {
+    let cli = stirlink::cli::parse_from(vec!["stirlink", "--launch", "vscode-work"]);
+    match cli.command {
+        stirlink::cli::Command::Launch { id } => assert_eq!(id, "vscode-work"),
+        _ => panic!("expected Launch"),
+    }
+}
+
+#[test]
 fn parses_install_self_flag() {
     let cli = stirlink::cli::parse_from(vec!["stirlink", "install", "--self"]);
     match cli.command {

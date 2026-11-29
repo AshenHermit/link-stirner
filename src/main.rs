@@ -15,6 +15,7 @@ fn main() -> ExitCode {
         Command::Sync => sync::run().map(|count| {
             println!("rewrote {count} shortcut(s)");
         }),
+        Command::Launch { id } => stirlink::commands::launch::run(&id),
         Command::Install { from, self_flag } => {
             let source = match (from, self_flag) {
                 (Some(path), false) => path,
@@ -43,7 +44,6 @@ fn main() -> ExitCode {
                 Command::List => "list",
                 Command::Run { .. } => "run",
                 Command::Doctor => "doctor",
-                Command::Launch { .. } => "launch",
                 Command::Interactive => "interactive",
                 _ => unreachable!("handled above"),
             });
@@ -55,6 +55,10 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         // System/COM failures map to 2; input/config failures map to 1.
         Err(CmdError::Shortcut(err)) => {
+            eprintln!("error: {err}");
+            ExitCode::from(2)
+        }
+        Err(CmdError::Window(err)) => {
             eprintln!("error: {err}");
             ExitCode::from(2)
         }

@@ -120,6 +120,16 @@ where
     T: Into<String>,
 {
     let mut args: Vec<String> = argv.into_iter().map(Into::into).collect();
+    // Desktop .lnk files pass `--launch <id>`; normalize to the `launch <id>`
+    // subcommand so the hidden mode works from a shortcut as well as the CLI.
+    if let Some(pos) = args.iter().position(|a| a == "--launch") {
+        if let Some(id) = args.get(pos + 1) {
+            let id = id.clone();
+            args.truncate(1);
+            args.push("launch".to_string());
+            args.push(id);
+        }
+    }
     if args.len() <= 1 {
         args.push("interactive".to_string());
     }
