@@ -6,7 +6,7 @@ use std::path::Path;
 use crate::commands::CmdError;
 use crate::config;
 use crate::resolve::resolve_exe;
-use crate::window::{find_window, set_taskbar_identity, WindowError};
+use crate::window::{find_window, set_taskbar_identity, visible_hwnds, WindowError};
 
 /// Window-discovery budget. VS Code takes a few seconds to show its window.
 const WINDOW_TIMEOUT_MS: u32 = 30_000;
@@ -86,13 +86,54 @@ where
     Ok(())
 }
 
+/// Derive a soft window-match hint from the first path-looking argument.
+/// VS Code and Fresh put the folder name in their titles; when a single
+/// process owns several windows this identifies the one this link opened.
+fn hint_from_args(args: &str) -> Option<String> {
+    fn basename(token: &str) -> Option<String> {
+        let value = token.trim_matches('"');
+        if value.is_empty() || value.starts_with('-') || value.starts_with('/') {
+            return None;
+        }
+        if !value.contains('\\') && !value.contains('/') {
+            return None;
+        }
+        value
+            .rsplit(['\\', '/'])
+            .find(|part| !part.is_empty())
+            .map(str::to_string)
+    }
+
+    let mut token = String::new();
+    let mut quoted = false;
+    for ch in args.chars() {
+        match ch {
+            '"' => quoted = !quoted,
+            c if c.is_whitespace() && !quoted => {
+                if let Some(hint) = basename(&token) {
+                    return Some(hint);
+                }
+                token.clear();
+            }
+            c => token.push(c),
+        }
+    }
+    basename(&token)
+}
+
 /// Launch a configured link and tag its main window.
 pub fn run(id: &str) -> Result<(), CmdError> {
     let link = config::load(id)?;
     let exe = resolve_exe(&link.exec)?;
+    let existing = visible_hwnds().map_err(CmdError::from)?;
     let pid = spawn(&exe, &link.args, link.cwd.as_deref(), link.via_conhost)?;
 
-    let hwnd = find_window(pid, &exe, link.window_match.as_deref(), WINDOW_TIMEOUT_MS)
+    let hint = link
+        .window_match
+        .as_deref()
+        .map(str::to_string)
+        .or_else(|| hint_from_args(&link.args));
+    let hwnd = find_window(pid, &exe, hint.as_deref(), WINDOW_TIMEOUT_MS, &existing)
         .map_err(CmdError::from)?;
     if std::env::var_os("STIRLINK_DEBUG").is_some() {
         eprintln!("stirlink: root_pid={pid} exe={exe:?} hwnd={hwnd}");
@@ -205,8 +246,24 @@ fn spawn(exe: &Path, args: &str, cwd: Option<&Path>, via_conhost: bool) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use super::{command_for_test, conhost_command, quote_windows_arg, stamp_with_retry};
+    use super::{
+        command_for_test, conhost_command, hint_from_args, quote_windows_arg, stamp_with_retry,
+    };
     use crate::commands::CmdError;
+
+    #[test]
+    fn hint_from_args_uses_first_path_basename() {
+        assert_eq!(
+            hint_from_args("\"C:\\Users\\hermit\\webdev\\Wired\" --restore").as_deref(),
+            Some("Wired")
+        );
+        assert_eq!(
+            hint_from_args("C:\\Projects\\Work --restore").as_deref(),
+            Some("Work")
+        );
+        assert_eq!(hint_from_args("--restore -n"), None);
+        assert_eq!(hint_from_args(""), None);
+    }
 
     #[test]
     fn relaunch_command_uses_installed_launcher_and_hidden_mode() {

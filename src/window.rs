@@ -103,11 +103,17 @@ pub fn match_candidates(
 }
 
 #[cfg(not(windows))]
+pub fn visible_hwnds() -> Result<std::collections::HashSet<isize>, WindowError> {
+    Ok(std::collections::HashSet::new())
+}
+
+#[cfg(not(windows))]
 pub fn find_window(
     _pid: u32,
     _exe_path: &Path,
     _hint: Option<&str>,
     _timeout_ms: u32,
+    _existing: &std::collections::HashSet<isize>,
 ) -> Result<isize, WindowError> {
     Err(WindowError::System(
         "window detection requires Windows".to_string(),
@@ -252,6 +258,11 @@ mod win {
         area: i64,
         descendant: bool,
         same_image: bool,
+        /// First observed after this launch (not present in the pre-launch
+        /// snapshot). Single-process apps can own several unrelated windows.
+        is_new: bool,
+        /// Title or class matches the link's project-folder hint.
+        hint_match: bool,
     }
 
     /// Prefer a window owned by a descendant of the launched process. The
@@ -259,21 +270,25 @@ mod win {
     /// an equal candidate would let an unrelated instance of the same exe
     /// (often a larger, older window) steal the stamp.
     fn choose_window(candidates: &[WindowCandidate]) -> Option<usize> {
-        let best_descendant = candidates
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| c.descendant && c.area > 0)
-            .max_by_key(|(_, c)| c.area)
-            .map(|(i, _)| i);
+        fn best(
+            candidates: &[WindowCandidate],
+            tier: fn(&WindowCandidate) -> bool,
+        ) -> Option<usize> {
+            candidates
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| tier(c) && c.area > 0)
+                // A title/class hint is stronger than "new", which is
+                // stronger than raw size. Size alone let an unrelated,
+                // maximized VS Code window steal the stamp.
+                .max_by_key(|(_, c)| (c.hint_match, c.is_new, c.area))
+                .map(|(i, _)| i)
+        }
+        let best_descendant = best(candidates, |c| c.descendant);
         if best_descendant.is_some() {
             return best_descendant;
         }
-        candidates
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| c.same_image && c.area > 0)
-            .max_by_key(|(_, c)| c.area)
-            .map(|(i, _)| i)
+        best(candidates, |c| c.same_image)
     }
 
     #[cfg(test)]
@@ -282,12 +297,47 @@ mod win {
         use windows::Win32::Foundation::HWND;
 
         fn candidate(area: i64, descendant: bool, same_image: bool) -> WindowCandidate {
+            candidate_flags(area, descendant, same_image, false, false)
+        }
+
+        fn candidate_flags(
+            area: i64,
+            descendant: bool,
+            same_image: bool,
+            is_new: bool,
+            hint_match: bool,
+        ) -> WindowCandidate {
             WindowCandidate {
                 hwnd: HWND(std::ptr::null_mut()),
                 area,
                 descendant,
                 same_image,
+                is_new,
+                hint_match,
             }
+        }
+
+        #[test]
+        fn new_window_wins_over_larger_existing_window() {
+            // VS Code keeps several top-level windows in one process. The
+            // window created by this launch must win even if another window
+            // from the same process is larger.
+            let candidates = [
+                candidate_flags(900, true, true, false, false),
+                candidate_flags(100, true, true, true, false),
+            ];
+            assert_eq!(choose_window(&candidates), Some(1));
+        }
+
+        #[test]
+        fn hint_match_wins_over_larger_window_without_match() {
+            // With two VS Code windows, the one whose title mentions the
+            // project folder is ours even when the other one is maximized.
+            let candidates = [
+                candidate_flags(900, true, true, false, false),
+                candidate_flags(100, true, true, false, true),
+            ];
+            assert_eq!(choose_window(&candidates), Some(1));
         }
 
         #[test]
@@ -364,11 +414,21 @@ mod win {
         Ok(ctx.windows)
     }
 
+    /// Snapshot visible windows before launching. Used to tell a window
+    /// created by this launch apart from the app's other open windows.
+    pub fn visible_hwnds() -> Result<std::collections::HashSet<isize>, WindowError> {
+        Ok(visible_windows()?
+            .into_iter()
+            .map(|(_, info)| info.hwnd.0 as isize)
+            .collect())
+    }
+
     pub fn find_window(
         pid: u32,
         exe_path: &Path,
         hint: Option<&str>,
         timeout_ms: u32,
+        existing: &std::collections::HashSet<isize>,
     ) -> Result<isize, WindowError> {
         let exe = exe_path.to_string_lossy().into_owned();
         let deadline = Instant::now() + std::time::Duration::from_millis(timeout_ms as u64);
@@ -396,20 +456,27 @@ mod win {
                 if !descendant && !same_image {
                     continue;
                 }
-                if let Some(h) = hint {
-                    let lower = h.to_ascii_lowercase();
-                    if !info.title.to_ascii_lowercase().contains(&lower)
-                        && !info.class.to_ascii_lowercase().contains(&lower)
-                    {
-                        continue;
-                    }
-                }
+                let hint_match = hint
+                    .map(|h| {
+                        let lower = h.to_ascii_lowercase();
+                        info.title.to_ascii_lowercase().contains(&lower)
+                            || info.class.to_ascii_lowercase().contains(&lower)
+                    })
+                    .unwrap_or(false);
                 candidates_for_window.push(WindowCandidate {
                     hwnd: info.hwnd,
                     area: info.area,
                     descendant,
                     same_image,
+                    is_new: !existing.contains(&(info.hwnd.0 as isize)),
+                    hint_match,
                 });
+            }
+
+            // Hint is soft: prefer matching windows, but never fail discovery
+            // when an app titles its window from a file name instead.
+            if hint.is_some() && candidates_for_window.iter().any(|c| c.hint_match) {
+                candidates_for_window.retain(|c| c.hint_match);
             }
 
             if let Some(index) = choose_window(&candidates_for_window) {
@@ -501,7 +568,7 @@ mod win {
 }
 
 #[cfg(windows)]
-pub use win::{find_window, set_taskbar_identity};
+pub use win::{find_window, set_taskbar_identity, visible_hwnds};
 
 #[cfg(test)]
 mod tests {

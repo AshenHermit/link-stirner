@@ -173,7 +173,7 @@ Each `.lnk` targets the installed `stirlink.exe` with the argument `--launch <id
 
 1. Loads the config and resolves the executable.
 2. Starts the app with `CreateProcessW`.
-3. Finds the app's main window — following descendant processes (important for VS Code, whose window belongs to a grandchild) and tolerating OS reparenting by comparing process image paths. An optional `window_match` field can filter by title/class, and the largest matching visible window wins.
+3. Finds the app's main window — following descendant processes (important for VS Code, whose window belongs to a grandchild) and tolerating OS reparenting by comparing process image paths. Windows created by this launch are preferred over the app's other open windows, and the first path argument (for example a project folder) is used as a soft title hint, so one VS Code process with several windows stamps the right one. An explicit `window_match` field overrides the derived hint; the largest matching visible window wins as the final tie-breaker.
 4. Sets all four AppUserModel properties through `SHGetPropertyStoreForWindow`: **AppUserModel.ID**, **RelaunchCommand**, **RelaunchDisplayNameResource**, and **RelaunchIconResource**. The last three must be written together or Windows ignores the custom icon.
 5. Exits. No background process remains.
 
