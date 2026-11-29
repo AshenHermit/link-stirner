@@ -35,9 +35,6 @@ manifest has been accepted into `microsoft/winget-pkgs` (see [docs/winget.md](do
 | `install --self` | Copy the running exe to `%LOCALAPPDATA%\stirlink\stirlink.exe`. `install --from <path>` copies from a given path. |
 | `--launch <id>` | Hidden internal mode used by the Desktop `.lnk`: start the app, wait for its window, set the four taskbar-identity properties, then exit. Requires `install --self` first. |
 
-`run` is currently a placeholder in this build; use the Desktop shortcut (or
-`--launch <id>`) to launch a configured app.
-
 ## Examples
 
 ```powershell
