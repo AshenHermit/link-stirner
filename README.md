@@ -50,6 +50,7 @@ stirlink install --self
 
 This copies the executable to `%LOCALAPPDATA%\stirlink\stirlink.exe`. All shortcuts target that path, so releases and repo moves never break links. If you already have the binary elsewhere, use `stirlink install --from C:\path\to\stirlink.exe`.
 
+<!--
 ### WinGet
 
 ```powershell
@@ -57,7 +58,7 @@ winget install AshenHermit.link-stirner
 ```
 
 The package installs to the same fixed path. See [docs/winget.md](docs/winget.md) for distribution details.
-<!--
+
 > [!WARNING]
 > The initial WinGet manifest must be submitted to and merged in `microsoft/winget-pkgs` once by a human before automatic updates work. Until then, use the release zip.
 -->
