@@ -66,6 +66,31 @@ fn shortcut_filename_uses_display_name_and_id() {
 }
 
 #[test]
+fn rename_shortcut_avoids_collision() {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+        "stirlink-rename-test-{}-{nanos}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let old = dir.join("Old (id).lnk");
+    let desired = dir.join("New (id).lnk");
+    std::fs::write(&old, b"old bytes").unwrap();
+    std::fs::write(&desired, b"foreign bytes").unwrap();
+
+    let actual = stirlink::shortcut::rename_shortcut(&old, &desired).unwrap();
+
+    assert_eq!(actual.file_name().unwrap(), "New (id) (2).lnk");
+    assert!(!old.exists(), "source must be gone after rename");
+    assert_eq!(std::fs::read(&desired).unwrap(), b"foreign bytes");
+    assert_eq!(std::fs::read(&actual).unwrap(), b"old bytes");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn installed_exe_path_is_fixed() {
     let p = stirlink::shortcut::installed_exe();
     assert!(p.to_string_lossy().contains("stirlink"));

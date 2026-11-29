@@ -198,6 +198,53 @@ pub fn create_or_replace_in_with_target(
     Ok(path)
 }
 
+/// Rename a `.lnk` to `desired`, adding ` (2)`, ` (3)`… before the extension
+/// when the target already exists. Returns the actual destination path.
+///
+/// Renaming (instead of write-new + delete-old) lets the shell keep the
+/// Desktop icon's position and selection.
+pub fn rename_shortcut(old: &Path, desired: &Path) -> Result<PathBuf, ShortcutError> {
+    let stem = desired
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("stirlink");
+    let ext = desired
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("lnk");
+    let parent = desired.parent().unwrap_or_else(|| Path::new(""));
+
+    let mut candidate = desired.to_path_buf();
+    let mut suffix = 2usize;
+    while candidate.exists() {
+        candidate = parent.join(format!("{stem} ({suffix}).{ext}"));
+        suffix += 1;
+    }
+
+    move_file(old, &candidate)?;
+    Ok(candidate)
+}
+
+#[cfg(windows)]
+fn move_file(old: &Path, new: &Path) -> Result<(), ShortcutError> {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS};
+
+    let old_w = HSTRING::from(old.to_string_lossy().as_ref());
+    let new_w = HSTRING::from(new.to_string_lossy().as_ref());
+    // SAFETY: both HSTRINGs are valid null-terminated wide strings; flags 0
+    // fails cleanly if the destination appeared between the existence check
+    // and this call.
+    unsafe { MoveFileExW(&old_w, &new_w, MOVE_FILE_FLAGS(0)) }
+        .map_err(|err| ShortcutError::Com(format!("MoveFileExW: {err:?}")))
+}
+
+#[cfg(not(windows))]
+fn move_file(old: &Path, new: &Path) -> Result<(), ShortcutError> {
+    fs::rename(old, new)?;
+    Ok(())
+}
+
 /// Read the launcher target stored in a `.lnk`.
 #[cfg(windows)]
 pub fn read_target(path: &Path) -> Result<PathBuf, ShortcutError> {
