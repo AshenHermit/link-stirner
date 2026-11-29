@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/icon.png" alt="stirlink logo" width="96" />
+<img src="docs/assets/stirnerball.gif" alt="stirlink logo" width="128" />
 
 # stirlink
 
