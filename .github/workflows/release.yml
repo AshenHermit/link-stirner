@@ -55,9 +55,8 @@ jobs:
         shell: pwsh
         run: |
           $wingetVersion = '${{ github.ref_name }}' -replace '^v'
-          $wingetUrl = $env:RELEASE_URL -replace '(/download/)v([0-9])', '${1}${2}'
           wingetcreate update AshenHermit.link-stirner `
             --version $wingetVersion `
-            --urls $wingetUrl `
+            --urls $env:RELEASE_URL `
             --submit `
             --token $env:WINGET_PAT
