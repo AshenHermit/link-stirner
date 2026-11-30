@@ -1,6 +1,7 @@
 node_modules/
 *.lnk
 /target
+/stirlink.exe
 example
 .desloppify
 scorecard.png

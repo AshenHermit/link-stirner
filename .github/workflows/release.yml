@@ -77,17 +77,19 @@ jobs:
   npm:
     needs: release
     runs-on: windows-latest
-    env:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node for npm auth
-        uses: actions/setup-node@v4
+      - name: Setup Node for trusted publishing
+        uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org/'
+          package-manager-cache: false
 
       - name: Download release binary
         uses: actions/download-artifact@v4
@@ -96,10 +98,7 @@ jobs:
           path: .
 
       - name: Publish to npm
-        if: ${{ env.NPM_TOKEN != '' }}
         shell: pwsh
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           $semver = '${{ github.ref_name }}' -replace '^v'
           npm version --no-git-tag-version $semver

@@ -105,4 +105,6 @@ Or use cargo directly. Unit tests cover config validation, CLI parsing, icon con
 
 Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds the release binary, publishes a GitHub Release with the zip, publishes to npm, and (once enabled and the manifest exists) submits a WinGet update.
 
+npm publishing uses OIDC trusted publishing, not a long-lived token. The npm job requests `id-token: write` and runs `npm publish` with npm CLI 11.5.1+ / Node 22.14+; npm CLI detects the GitHub Actions OIDC environment and exchanges it for a short-lived credential. Configure the trusted publisher on npmjs.com under the package's Settings → Trusted publishing with owner `AshenHermit`, repository `link-stirner`, workflow `release.yml`, and allow direct `npm publish`. The first publish of a new package must be done manually with 2FA on npmjs.com because trusted publisher settings require an existing package; complete it before relying on the workflow.
+
 The previous Node-based CLI was removed; its README is preserved at [legacy-fresh-launcher.md](legacy-fresh-launcher.md).
