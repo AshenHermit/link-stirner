@@ -6,7 +6,10 @@ use std::path::Path;
 use crate::commands::CmdError;
 use crate::config;
 use crate::resolve::resolve_exe;
-use crate::window::{find_window, set_taskbar_identity, visible_hwnds, WindowError};
+use crate::window::{
+    find_existing_window, find_window, focus_window, set_taskbar_identity, visible_hwnds,
+    WindowError,
+};
 
 /// Window-discovery budget. VS Code takes a few seconds to show its window.
 const WINDOW_TIMEOUT_MS: u32 = 30_000;
@@ -125,16 +128,40 @@ fn hint_from_args(args: &str) -> Option<String> {
 pub fn run(id: &str) -> Result<(), CmdError> {
     let link = config::load(id)?;
     let exe = resolve_exe(&link.exec)?;
-    let existing = visible_hwnds().map_err(CmdError::from)?;
-    let pid = spawn(&exe, &link.args, link.cwd.as_deref(), link.via_conhost)?;
-
     let hint = link
         .window_match
         .as_deref()
         .map(str::to_string)
         .or_else(|| hint_from_args(&link.args));
-    let hwnd = find_window(pid, &exe, hint.as_deref(), WINDOW_TIMEOUT_MS, &existing)
+    // Only an explicit `window_match` opts into reusing a preexisting window:
+    // single-instance apps forward the folder to a running instance and exit.
+    let allow_existing = link.window_match.is_some();
+    let reused = if allow_existing {
+        find_existing_window(&exe, hint.as_deref()).map_err(CmdError::from)?
+    } else {
+        None
+    };
+
+    let (pid, hwnd) = if let Some(hwnd) = reused {
+        if std::env::var_os("STIRLINK_DEBUG").is_some() {
+            eprintln!("stirlink: reusing existing hwnd={hwnd}");
+        }
+        focus_window(hwnd).map_err(CmdError::from)?;
+        (0, hwnd)
+    } else {
+        let existing = visible_hwnds().map_err(CmdError::from)?;
+        let pid = spawn(&exe, &link.args, link.cwd.as_deref(), link.via_conhost)?;
+        let hwnd = find_window(
+            pid,
+            &exe,
+            hint.as_deref(),
+            WINDOW_TIMEOUT_MS,
+            &existing,
+            allow_existing,
+        )
         .map_err(CmdError::from)?;
+        (pid, hwnd)
+    };
     if std::env::var_os("STIRLINK_DEBUG").is_some() {
         eprintln!("stirlink: root_pid={pid} exe={exe:?} hwnd={hwnd}");
     }

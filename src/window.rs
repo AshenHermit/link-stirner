@@ -108,12 +108,27 @@ pub fn visible_hwnds() -> Result<std::collections::HashSet<isize>, WindowError> 
 }
 
 #[cfg(not(windows))]
+pub fn find_existing_window(
+    _exe_path: &Path,
+    _hint: Option<&str>,
+) -> Result<Option<isize>, WindowError> {
+    Ok(None)
+}
+
+/// Bring a reused window to the foreground. No-op off Windows.
+#[cfg(not(windows))]
+pub fn focus_window(_hwnd: isize) -> Result<(), WindowError> {
+    Ok(())
+}
+
+#[cfg(not(windows))]
 pub fn find_window(
     _pid: u32,
     _exe_path: &Path,
     _hint: Option<&str>,
     _timeout_ms: u32,
     _existing: &std::collections::HashSet<isize>,
+    _allow_existing: bool,
 ) -> Result<isize, WindowError> {
     Err(WindowError::System(
         "window detection requires Windows".to_string(),
@@ -161,7 +176,7 @@ mod win {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetClassNameW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-        GetWindowThreadProcessId, IsWindowVisible,
+        GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
     };
 
     /// Known property-store format id for AppUserModel properties.
@@ -269,7 +284,7 @@ mod win {
     /// same-image fallback exists only for reparented processes; using it as
     /// an equal candidate would let an unrelated instance of the same exe
     /// (often a larger, older window) steal the stamp.
-    fn choose_window(candidates: &[WindowCandidate]) -> Option<usize> {
+    fn choose_window(candidates: &[WindowCandidate], allow_existing: bool) -> Option<usize> {
         fn best(
             candidates: &[WindowCandidate],
             tier: fn(&WindowCandidate) -> bool,
@@ -293,12 +308,43 @@ mod win {
         if best_descendant.is_some() {
             return best_descendant;
         }
-        best(candidates, |c| c.same_image)
+        let best_new = best(candidates, |c| c.same_image);
+        if best_new.is_some() {
+            return best_new;
+        }
+        // Single-instance apps (e.g. Zed) exit immediately after forwarding
+        // the path to a running instance, so no new window ever appears. A
+        // link that explicitly sets `window_match` opts into restamping that
+        // one uniquely matching preexisting window.
+        if allow_existing {
+            let mut matches = candidates
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.hint_match && c.same_image && c.area > 0);
+            if let Some((index, _)) = matches.next() {
+                if matches.next().is_none() {
+                    return Some(index);
+                }
+            }
+        }
+        None
+    }
+
+    /// Pick a reusable window that already belongs to this app. Prefer the
+    /// largest visible match so repeated launches of a single-instance app
+    /// focus an existing project window instead of creating another one.
+    fn choose_existing(candidates: &[WindowCandidate]) -> Option<usize> {
+        candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.same_image && c.hint_match && c.area > 0)
+            .max_by_key(|(_, c)| c.area)
+            .map(|(i, _)| i)
     }
 
     #[cfg(test)]
     mod win_tests {
-        use super::{choose_window, WindowCandidate};
+        use super::{choose_existing, choose_window, WindowCandidate};
         use windows::Win32::Foundation::HWND;
 
         fn candidate(area: i64, descendant: bool, same_image: bool) -> WindowCandidate {
@@ -331,7 +377,7 @@ mod win {
                 candidate_flags(900, true, true, false, false),
                 candidate_flags(100, true, true, true, false),
             ];
-            assert_eq!(choose_window(&candidates), Some(1));
+            assert_eq!(choose_window(&candidates, false), Some(1));
         }
 
         #[test]
@@ -342,7 +388,7 @@ mod win {
                 candidate_flags(900, true, true, false, false),
                 candidate_flags(100, true, true, false, true),
             ];
-            assert_eq!(choose_window(&candidates), Some(1));
+            assert_eq!(choose_window(&candidates, false), Some(1));
         }
 
         #[test]
@@ -352,7 +398,7 @@ mod win {
                 candidate(900, false, true),
                 candidate(200, true, true),
             ];
-            assert_eq!(choose_window(&candidates), Some(2));
+            assert_eq!(choose_window(&candidates, false), Some(2));
         }
 
         #[test]
@@ -363,7 +409,7 @@ mod win {
                 candidate_flags(100, false, true, true, false),
                 candidate_flags(900, false, true, true, false),
             ];
-            assert_eq!(choose_window(&candidates), Some(1));
+            assert_eq!(choose_window(&candidates, false), Some(1));
         }
 
         #[test]
@@ -377,13 +423,42 @@ mod win {
                 candidate_flags(515_367, false, true, false, true),
                 candidate_flags(515_367, true, true, true, false),
             ];
-            assert_eq!(choose_window(&candidates), Some(1));
+            assert_eq!(choose_window(&candidates, false), Some(1));
             // No new window at all: discovery must keep waiting, not grab an
             // old one that was present before the launch.
             assert_eq!(
-                choose_window(&[candidate_flags(515_367, false, true, false, true)]),
+                choose_window(&[candidate_flags(515_367, false, true, false, true)], false),
                 None
             );
+        }
+
+        #[test]
+        fn explicit_window_match_can_restamp_single_instance_window() {
+            // Zed forwards the folder to a running instance and exits, so the
+            // only matching window preexists the launch. An explicit match
+            // opts into stamping it; ambiguous matches are still rejected.
+            let one = [candidate_flags(515_367, false, true, false, true)];
+            assert_eq!(choose_window(&one, false), None);
+            assert_eq!(choose_window(&one, true), Some(0));
+            let two = [
+                candidate_flags(100, false, true, false, true),
+                candidate_flags(200, false, true, false, true),
+            ];
+            assert_eq!(choose_window(&two, true), None);
+        }
+
+        #[test]
+        fn choose_existing_reuses_largest_matching_window_only() {
+            // A single-instance app can leave several project windows open.
+            // Reuse the largest visible match; ambiguity from separate
+            // non-matching windows must not produce a random pick.
+            let one = [
+                candidate_flags(100, false, true, false, true),
+                candidate_flags(900, false, true, false, false),
+            ];
+            assert_eq!(choose_existing(&one), Some(0));
+            let none = [candidate_flags(0, false, true, false, true)];
+            assert_eq!(choose_existing(&none), None);
         }
 
         #[test]
@@ -395,8 +470,8 @@ mod win {
                 candidate(0, true, true),
                 candidate_flags(900, false, true, true, false),
             ];
-            assert_eq!(choose_window(&candidates), Some(1));
-            assert_eq!(choose_window(&[candidate(0, true, true)]), None);
+            assert_eq!(choose_window(&candidates, false), Some(1));
+            assert_eq!(choose_window(&[candidate(0, true, true)], false), None);
         }
     }
 
@@ -456,12 +531,67 @@ mod win {
             .collect())
     }
 
+    /// Find an already-open window belonging to `exe_path` whose title or
+    /// class matches `hint`. Only used for links that explicitly set
+    /// `window_match`, so ordinary apps still get a fresh launch.
+    pub fn find_existing_window(
+        exe_path: &Path,
+        hint: Option<&str>,
+    ) -> Result<Option<isize>, WindowError> {
+        let exe = exe_path.to_string_lossy().into_owned();
+        let needle = hint.unwrap_or("").to_ascii_lowercase();
+        let candidates: Vec<WindowCandidate> = visible_windows()?
+            .into_iter()
+            .filter_map(|(owner, info)| {
+                let same_image = process_image_path(owner)
+                    .map(|p| p.to_string_lossy().eq_ignore_ascii_case(&exe))
+                    .unwrap_or(false);
+                if !same_image {
+                    return None;
+                }
+                let hint_match = !needle.is_empty()
+                    && (info.title.to_ascii_lowercase().contains(&needle)
+                        || info.class.to_ascii_lowercase().contains(&needle));
+                Some(WindowCandidate {
+                    hwnd: info.hwnd,
+                    area: info.area,
+                    descendant: false,
+                    same_image,
+                    is_new: false,
+                    hint_match,
+                })
+            })
+            .collect();
+        if std::env::var_os("STIRLINK_DEBUG").is_some() {
+            eprintln!(
+                "stirlink: existing candidates: {:?}",
+                candidates
+                    .iter()
+                    .map(|c| (c.hwnd.0 as isize, c.hint_match, c.area))
+                    .collect::<Vec<_>>()
+            );
+        }
+        Ok(choose_existing(&candidates).map(|i| candidates[i].hwnd.0 as isize))
+    }
+
+    /// Restore and foreground a window reused instead of spawning a new one.
+    pub fn focus_window(hwnd: isize) -> Result<(), WindowError> {
+        let handle = HWND(hwnd as *mut std::ffi::c_void);
+        // SAFETY: hwnd came from EnumWindows and is still valid for this call.
+        unsafe {
+            let _ = ShowWindow(handle, SW_RESTORE);
+            let _ = SetForegroundWindow(handle);
+        }
+        Ok(())
+    }
+
     pub fn find_window(
         pid: u32,
         exe_path: &Path,
         hint: Option<&str>,
         timeout_ms: u32,
         existing: &std::collections::HashSet<isize>,
+        allow_existing: bool,
     ) -> Result<isize, WindowError> {
         let exe = exe_path.to_string_lossy().into_owned();
         let deadline = Instant::now() + std::time::Duration::from_millis(timeout_ms as u64);
@@ -528,7 +658,7 @@ mod win {
                         .collect::<Vec<_>>()
                 );
             }
-            if let Some(index) = choose_window(&candidates_for_window) {
+            if let Some(index) = choose_window(&candidates_for_window, allow_existing) {
                 return Ok(candidates_for_window[index].hwnd.0 as isize);
             }
             if Instant::now() >= deadline {
@@ -617,7 +747,9 @@ mod win {
 }
 
 #[cfg(windows)]
-pub use win::{find_window, set_taskbar_identity, visible_hwnds};
+pub use win::{
+    find_existing_window, find_window, focus_window, set_taskbar_identity, visible_hwnds,
+};
 
 #[cfg(test)]
 mod tests {

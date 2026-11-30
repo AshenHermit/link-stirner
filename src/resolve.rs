@@ -114,6 +114,14 @@ fn nonzero_error(name: &str, status: ExitStatus, stdout: &[u8], stderr: &[u8]) -
 
 /// Resolve `name` via `where.exe`, preferring a real `.exe` over shims.
 pub fn resolve_exe(name: &str) -> Result<PathBuf, ResolveError> {
+    // `where.exe` only searches PATH patterns; it rejects explicit absolute
+    // paths with exit code 2 on Windows. Accept a path that already points at
+    // a real file before invoking it.
+    let explicit = Path::new(name);
+    if explicit.components().count() > 1 && explicit.is_file() {
+        return Ok(explicit.to_path_buf());
+    }
+
     let output = Command::new("where.exe")
         .arg(name)
         .output()
@@ -285,6 +293,14 @@ mod tests {
         let mut bad = pe_image(3);
         bad[64] = b'X';
         assert_eq!(super::pe_subsystem(&bad), None);
+    }
+
+    #[test]
+    fn explicit_existing_path_resolves_without_where() {
+        let dir = temp_dir("explicit");
+        let exe = dir.join("MyApp.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        assert_eq!(resolve_exe(&exe.to_string_lossy()).unwrap(), exe);
     }
 
     #[test]
