@@ -3,8 +3,11 @@
 //! Environment is process-global, so every test that reads or writes `PATH`,
 //! `APPDATA` or the config store holds one shared lock for its whole body.
 
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::thread;
 
 use stirlink::commands::create::CreateParams;
 
@@ -244,4 +247,69 @@ fn create_uses_derived_pascal_case_app_id() {
     assert!(link.app_id.len() <= 128);
     assert!(!link.app_id.chars().any(char::is_whitespace));
     assert!(link.icon.is_file(), "cached icon must exist");
+}
+
+/// Serves a small PNG on an ephemeral loopback port and returns the port.
+#[cfg(windows)]
+fn serve_png() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let img = image::RgbaImage::new(8, 8);
+    let mut png = Vec::new();
+    img.write_to(
+        &mut std::io::Cursor::new(&mut png),
+        image::ImageFormat::Png,
+    )
+    .unwrap();
+    let response = format!(
+        "HTTP/1.0 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\n\r\n",
+        png.len()
+    );
+
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buf = [0u8; 4096];
+        let mut total = 0;
+        loop {
+            let n = stream.read(&mut buf[total..]).unwrap_or(0);
+            if n == 0 || total + n >= buf.len() {
+                break;
+            }
+            total += n;
+            if total >= 4 && &buf[total - 4..total] == b"\r\n\r\n" {
+                break;
+            }
+        }
+        let _ = stream.write_all(response.as_bytes());
+        let _ = stream.write_all(&png);
+        let _ = stream.flush();
+    });
+
+    port
+}
+
+#[cfg(windows)]
+#[test]
+fn prepare_downloads_url_icon() {
+    let _guard = env_lock();
+    let _appdata = appdata_unlocked();
+
+    let port = serve_png();
+    let url = PathBuf::from(format!("http://127.0.0.1:{port}/icon.png"));
+
+    let cached = stirlink::icon::prepare(&url, "url-icon-test").unwrap();
+    assert!(cached.is_file(), "cached icon must exist: {}", cached.display());
+
+    let dir = ico::IconDir::read(std::fs::File::open(&cached).unwrap()).unwrap();
+    let entries: Vec<_> = dir.entries().iter().cloned().collect();
+    assert_eq!(
+        entries.len(),
+        6,
+        "expected 6 icon entries, got {}",
+        entries.len()
+    );
+    for entry in &entries {
+        assert!(entry.is_png(), "icon entry must be PNG-encoded");
+    }
 }

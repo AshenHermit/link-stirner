@@ -1,0 +1,232 @@
+{
+  "name": "Scene Compositor.001",
+  "nodes": [
+    {
+      "name": "Group Output",
+      "type": "NodeGroupOutput",
+      "label": "",
+      "location": "<Vector (485.0735, 106.0274)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "",
+          "type": "CUSTOM",
+          "value": null
+        }
+      ],
+      "outputs": []
+    },
+    {
+      "name": "Group Input",
+      "type": "NodeGroupInput",
+      "label": "",
+      "location": "<Vector (-290.0000, 100.0000)>",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "Image",
+          "type": "RGBA"
+        },
+        {
+          "name": "",
+          "type": "CUSTOM"
+        }
+      ]
+    },
+    {
+      "name": "Group",
+      "type": "CompositorNodeGroup",
+      "label": "",
+      "location": "<Vector (-106.9249, 85.6129)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929,
+            1.0
+          ]
+        },
+        {
+          "name": "Disable",
+          "type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "name": "Paint Strength",
+          "type": "VALUE",
+          "value": 0.13999998569488525
+        },
+        {
+          "name": "Jitter Frames",
+          "type": "VALUE",
+          "value": 4.0
+        },
+        {
+          "name": "Jitter Speed",
+          "type": "VALUE",
+          "value": 0.20000000298023224
+        },
+        {
+          "name": "Clip Input",
+          "type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "name": "Scale",
+          "type": "VALUE",
+          "value": 0.6000000238418579
+        },
+        {
+          "name": "Detail",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "Roughness",
+          "type": "VALUE",
+          "value": 1.0
+        },
+        {
+          "name": "Lacunarity",
+          "type": "VALUE",
+          "value": 2.0
+        },
+        {
+          "name": "Distortion",
+          "type": "VALUE",
+          "value": 4.0
+        },
+        {
+          "name": "Texture Rotation",
+          "type": "VECTOR",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        },
+        {
+          "name": "Inpaint",
+          "type": "BOOLEAN",
+          "value": false
+        },
+        {
+          "name": "Size",
+          "type": "INT",
+          "value": 8
+        },
+        {
+          "name": "Alpha Clamp",
+          "type": "BOOLEAN",
+          "value": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Image",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Group.001",
+      "type": "CompositorNodeGroup",
+      "label": "",
+      "location": "<Vector (239.4401, 70.5817)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "name": "Clip Input",
+          "type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "name": "Position Mode",
+          "type": "MENU",
+          "value": "Angle/Distance"
+        },
+        {
+          "name": "Offset X",
+          "type": "VALUE",
+          "value": 0.10000000149011612
+        },
+        {
+          "name": "Offset Y",
+          "type": "VALUE",
+          "value": -0.10000000149011612
+        },
+        {
+          "name": "Angle",
+          "type": "VALUE",
+          "value": -1.0
+        },
+        {
+          "name": "Distance",
+          "type": "VALUE",
+          "value": 0.12999999523162842
+        },
+        {
+          "name": "Opacity",
+          "type": "VALUE",
+          "value": 0.49462366104125977
+        },
+        {
+          "name": "Blur Size",
+          "type": "VECTOR",
+          "value": [
+            20.0,
+            20.0
+          ]
+        },
+        {
+          "name": "Extend Bounds (Blur)",
+          "type": "BOOLEAN",
+          "value": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Image",
+          "type": "RGBA"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from_node": "Group Input",
+      "from_socket": "Image",
+      "to_node": "Group",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Group.001",
+      "from_socket": "Image",
+      "to_node": "Group Output",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Group",
+      "from_socket": "Image",
+      "to_node": "Group.001",
+      "to_socket": "Image"
+    }
+  ]
+}

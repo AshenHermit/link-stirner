@@ -27,7 +27,7 @@ Technical details: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 - **Interactive menu — the main way to use `stirlink`.** Pick an action, answer prompts, done.
 - Separate taskbar button and custom icon for the **running app**, not just the shortcut.
-- ICO or PNG icons — PNGs converted automatically.
+- ICO or PNG icons — PNGs converted automatically. Icons can also be an `http(s)` URL; the image is downloaded and cached automatically.
 - Shortcuts keep working across rebuilds and repo moves.
 - Console and GUI apps both get their own taskbar identity.
 - `doctor` checks your launchers and reports problems.
@@ -110,6 +110,12 @@ For scripts and quick one-offs:
 
 ```powershell
 stirlink create vscode-work --name "Work Project" --icon .\work.ico --exec code --args "C:\Projects\Work"
+```
+
+`--icon` also accepts an `http(s)` URL. The image is downloaded once and cached under `%APPDATA%\stirlink\icons` as a `.ico`:
+
+```powershell
+stirlink create vscode-work --name "Work Project" --icon https://example.com/icon.png --exec code --args "C:\Projects\Work"
 ```
 
 Run `stirlink --help` or `stirlink <command> --help` for flag details.

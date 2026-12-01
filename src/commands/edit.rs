@@ -7,7 +7,8 @@ use crate::cli::Command;
 use crate::commands::CmdError;
 use crate::config::{self, ConfigError, Link};
 use crate::shortcut;
-use crate::{icon, resolve};
+use crate::icon::{self, is_url};
+use crate::resolve;
 
 /// Fields that may be changed by an `edit` operation.
 ///
@@ -119,7 +120,9 @@ pub fn run_with_desktop(id: &str, changes: EditParams, desktop: &Path) -> Result
         link.name = name;
     }
     if let Some(source) = changes.icon {
-        if !source.is_file() {
+        // A URL icon is downloaded during `icon::prepare`; only local paths
+        // must exist on disk ahead of time.
+        if !is_url(&source) && !source.is_file() {
             return Err(CmdError::Invalid(format!(
                 "icon file does not exist: {}",
                 source.display()

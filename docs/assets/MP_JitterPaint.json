@@ -1,0 +1,2390 @@
+{
+  "name": "MP_JitterPaint",
+  "tree_type": "COMPOSITING",
+  "nodes": [
+    {
+      "name": "Group Output",
+      "type": "NodeGroupOutput",
+      "label": "",
+      "location": "<Vector (3538.4817, 2.9695)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929,
+            1.0
+          ]
+        },
+        {
+          "name": "",
+          "type": "CUSTOM",
+          "value": null
+        }
+      ],
+      "outputs": []
+    },
+    {
+      "name": "Group Input",
+      "type": "NodeGroupInput",
+      "label": "",
+      "location": "<Vector (-1038.8534, 269.5558)>",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "Image",
+          "type": "RGBA"
+        },
+        {
+          "name": "Disable",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "Paint Strength",
+          "type": "VALUE"
+        },
+        {
+          "name": "Jitter Frames",
+          "type": "VALUE"
+        },
+        {
+          "name": "Jitter Speed",
+          "type": "VALUE"
+        },
+        {
+          "name": "Clip Input",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "Scale",
+          "type": "VALUE"
+        },
+        {
+          "name": "Detail",
+          "type": "VALUE"
+        },
+        {
+          "name": "Roughness",
+          "type": "VALUE"
+        },
+        {
+          "name": "Lacunarity",
+          "type": "VALUE"
+        },
+        {
+          "name": "Distortion",
+          "type": "VALUE"
+        },
+        {
+          "name": "Texture Rotation",
+          "type": "VECTOR"
+        },
+        {
+          "name": "Inpaint",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "Size",
+          "type": "INT"
+        },
+        {
+          "name": "Alpha Clamp",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "",
+          "type": "CUSTOM"
+        }
+      ]
+    },
+    {
+      "name": "Mix",
+      "type": "ShaderNodeMix",
+      "label": "",
+      "location": "<Vector (438.1951, 169.8840)>",
+      "inputs": [
+        {
+          "name": "Factor",
+          "type": "VALUE",
+          "value": 0.3443983197212219
+        },
+        {
+          "name": "Factor",
+          "type": "VECTOR",
+          "value": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        {
+          "name": "A",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "B",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "A",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "B",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "A",
+          "type": "RGBA",
+          "value": [
+            0.5,
+            0.5,
+            0.5,
+            1.0
+          ]
+        },
+        {
+          "name": "B",
+          "type": "RGBA",
+          "value": [
+            0.5,
+            0.5,
+            0.5,
+            1.0
+          ]
+        },
+        {
+          "name": "A",
+          "type": "ROTATION",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        },
+        {
+          "name": "B",
+          "type": "ROTATION",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Result",
+          "type": "VALUE"
+        },
+        {
+          "name": "Result",
+          "type": "VECTOR"
+        },
+        {
+          "name": "Result",
+          "type": "RGBA"
+        },
+        {
+          "name": "Result",
+          "type": "ROTATION"
+        }
+      ]
+    },
+    {
+      "name": "Noise Texture",
+      "type": "ShaderNodeTexNoise",
+      "label": "",
+      "location": "<Vector (67.1918, -90.7102)>",
+      "inputs": [
+        {
+          "name": "Vector",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "W",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "Scale",
+          "type": "VALUE",
+          "value": 23.829998016357422
+        },
+        {
+          "name": "Detail",
+          "type": "VALUE",
+          "value": 12.600000381469727
+        },
+        {
+          "name": "Roughness",
+          "type": "VALUE",
+          "value": 0.6597510576248169
+        },
+        {
+          "name": "Lacunarity",
+          "type": "VALUE",
+          "value": 0.8199999928474426
+        },
+        {
+          "name": "Offset",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "Gain",
+          "type": "VALUE",
+          "value": 1.0
+        },
+        {
+          "name": "Distortion",
+          "type": "VALUE",
+          "value": 3.7300000190734863
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Factor",
+          "type": "VALUE"
+        },
+        {
+          "name": "Color",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Map UV",
+      "type": "CompositorNodeMapUV",
+      "label": "",
+      "location": "<Vector (1186.5784, 138.2033)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "name": "UV",
+          "type": "VECTOR",
+          "value": [
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Interpolation",
+          "type": "MENU",
+          "value": "Anisotropic"
+        },
+        {
+          "name": "Extension X",
+          "type": "MENU",
+          "value": "Clip"
+        },
+        {
+          "name": "Extension Y",
+          "type": "MENU",
+          "value": "Clip"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Image",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Mix.001",
+      "type": "ShaderNodeMix",
+      "label": "",
+      "location": "<Vector (826.6091, -6.8961)>",
+      "inputs": [
+        {
+          "name": "Factor",
+          "type": "VALUE",
+          "value": 1.0
+        },
+        {
+          "name": "Factor",
+          "type": "VECTOR",
+          "value": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        {
+          "name": "A",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "B",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "A",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "B",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "A",
+          "type": "RGBA",
+          "value": [
+            0.5,
+            0.5,
+            0.5,
+            1.0
+          ]
+        },
+        {
+          "name": "B",
+          "type": "RGBA",
+          "value": [
+            0.5,
+            0.5,
+            0.5,
+            1.0
+          ]
+        },
+        {
+          "name": "A",
+          "type": "ROTATION",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        },
+        {
+          "name": "B",
+          "type": "ROTATION",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Result",
+          "type": "VALUE"
+        },
+        {
+          "name": "Result",
+          "type": "VECTOR"
+        },
+        {
+          "name": "Result",
+          "type": "RGBA"
+        },
+        {
+          "name": "Result",
+          "type": "ROTATION"
+        }
+      ]
+    },
+    {
+      "name": "Scene Time",
+      "type": "CompositorNodeSceneTime",
+      "label": "",
+      "location": "<Vector (-1191.7236, -404.0472)>",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "Seconds",
+          "type": "VALUE"
+        },
+        {
+          "name": "Frame",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Math",
+      "type": "ShaderNodeMath",
+      "label": "",
+      "location": "<Vector (-561.9512, -270.1526)>",
+      "inputs": [
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 0.5
+        },
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 0.4000000059604645
+        },
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Value",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Map Range",
+      "type": "ShaderNodeMapRange",
+      "label": "",
+      "location": "<Vector (-241.7065, 420.5876)>",
+      "inputs": [
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 1.0
+        },
+        {
+          "name": "From Min",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "From Max",
+          "type": "VALUE",
+          "value": 1.0
+        },
+        {
+          "name": "To Min",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "To Max",
+          "type": "VALUE",
+          "value": 0.4000000059604645
+        },
+        {
+          "name": "Steps",
+          "type": "VALUE",
+          "value": 4.0
+        },
+        {
+          "name": "Vector",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "From Min",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "From Max",
+          "type": "VECTOR",
+          "value": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "name": "To Min",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "To Max",
+          "type": "VECTOR",
+          "value": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "name": "Steps",
+          "type": "VECTOR",
+          "value": [
+            4.0,
+            4.0,
+            4.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Result",
+          "type": "VALUE"
+        },
+        {
+          "name": "Vector",
+          "type": "VECTOR"
+        }
+      ]
+    },
+    {
+      "name": "Image Coordinates",
+      "type": "CompositorNodeImageCoordinates",
+      "label": "",
+      "location": "<Vector (-292.8487, 201.1861)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Uniform",
+          "type": "VECTOR"
+        },
+        {
+          "name": "Normalized",
+          "type": "VECTOR"
+        },
+        {
+          "name": "Pixel",
+          "type": "INT_VECTOR"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.001",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-373.0050, -20.7708)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "RGBA",
+          "value": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.002",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-601.4703, -57.2542)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "BOOLEAN",
+          "value": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "BOOLEAN"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.003",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (706.8831, 69.9301)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "RGBA",
+          "value": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.004",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (477.7664, 69.3401)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "RGBA",
+          "value": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.005",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (885.7499, -118.4137)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "RGBA",
+          "value": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.006",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (833.9431, -79.1328)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "BOOLEAN",
+          "value": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "BOOLEAN"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.008",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (430.3620, -421.5651)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "RGBA",
+          "value": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.009",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (885.9480, -423.8217)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "RGBA",
+          "value": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Vector Math",
+      "type": "ShaderNodeVectorMath",
+      "label": "",
+      "location": "<Vector (626.2396, -83.6070)>",
+      "inputs": [
+        {
+          "name": "Vector",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Vector",
+          "type": "VECTOR",
+          "value": [
+            0.5,
+            0.5,
+            0.0
+          ]
+        },
+        {
+          "name": "Vector",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Scale",
+          "type": "VALUE",
+          "value": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Vector",
+          "type": "VECTOR"
+        },
+        {
+          "name": "Value",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Reroute",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-602.2267, -78.1600)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "VALUE",
+          "value": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.010",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-604.9138, -142.3553)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "VALUE",
+          "value": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.011",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-632.3220, -56.6947)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "BOOLEAN",
+          "value": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "BOOLEAN"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.012",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-604.9138, -207.4048)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "VALUE",
+          "value": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.013",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-498.5379, -33.7761)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "RGBA",
+          "value": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.014",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-604.9138, -120.7369)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "VALUE",
+          "value": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.015",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-604.9138, -95.8118)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "VALUE",
+          "value": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.016",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-604.9138, -185.8028)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "VALUE",
+          "value": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.019",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (-604.9138, -164.0910)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "VALUE",
+          "value": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Switch",
+      "type": "GeometryNodeSwitch",
+      "label": "",
+      "location": "<Vector (-863.6788, -28.2565)>",
+      "inputs": [
+        {
+          "name": "Switch",
+          "type": "BOOLEAN",
+          "value": false
+        },
+        {
+          "name": "False",
+          "type": "RGBA",
+          "value": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929,
+            1.0
+          ]
+        },
+        {
+          "name": "True",
+          "type": "RGBA",
+          "value": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Switch.001",
+      "type": "GeometryNodeSwitch",
+      "label": "",
+      "location": "<Vector (3062.0901, -17.2777)>",
+      "inputs": [
+        {
+          "name": "Switch",
+          "type": "BOOLEAN",
+          "value": false
+        },
+        {
+          "name": "False",
+          "type": "RGBA",
+          "value": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929,
+            1.0
+          ]
+        },
+        {
+          "name": "True",
+          "type": "RGBA",
+          "value": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Set Alpha",
+      "type": "CompositorNodeSetAlpha",
+      "label": "",
+      "location": "<Vector (1981.3066, 40.8974)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "name": "Alpha",
+          "type": "VALUE",
+          "value": 1.0
+        },
+        {
+          "name": "Type",
+          "type": "MENU",
+          "value": "Replace Alpha"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Image",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Map Range.001",
+      "type": "ShaderNodeMapRange",
+      "label": "",
+      "location": "<Vector (1602.8093, 14.4929)>",
+      "inputs": [
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 1.0
+        },
+        {
+          "name": "From Min",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "From Max",
+          "type": "VALUE",
+          "value": 0.009999999776482582
+        },
+        {
+          "name": "To Min",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "To Max",
+          "type": "VALUE",
+          "value": 1.0
+        },
+        {
+          "name": "Steps",
+          "type": "VALUE",
+          "value": 4.0
+        },
+        {
+          "name": "Vector",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "From Min",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "From Max",
+          "type": "VECTOR",
+          "value": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "name": "To Min",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "To Max",
+          "type": "VECTOR",
+          "value": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "name": "Steps",
+          "type": "VECTOR",
+          "value": [
+            4.0,
+            4.0,
+            4.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Result",
+          "type": "VALUE"
+        },
+        {
+          "name": "Vector",
+          "type": "VECTOR"
+        }
+      ]
+    },
+    {
+      "name": "Switch.002",
+      "type": "GeometryNodeSwitch",
+      "label": "",
+      "location": "<Vector (2237.5386, 156.7577)>",
+      "inputs": [
+        {
+          "name": "Switch",
+          "type": "BOOLEAN",
+          "value": false
+        },
+        {
+          "name": "False",
+          "type": "RGBA",
+          "value": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929,
+            1.0
+          ]
+        },
+        {
+          "name": "True",
+          "type": "RGBA",
+          "value": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Group Input.001",
+      "type": "NodeGroupInput",
+      "label": "",
+      "location": "<Vector (1836.9738, 458.0600)>",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "Image",
+          "type": "RGBA"
+        },
+        {
+          "name": "Disable",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "Paint Strength",
+          "type": "VALUE"
+        },
+        {
+          "name": "Jitter Frames",
+          "type": "VALUE"
+        },
+        {
+          "name": "Jitter Speed",
+          "type": "VALUE"
+        },
+        {
+          "name": "Clip Input",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "Scale",
+          "type": "VALUE"
+        },
+        {
+          "name": "Detail",
+          "type": "VALUE"
+        },
+        {
+          "name": "Roughness",
+          "type": "VALUE"
+        },
+        {
+          "name": "Lacunarity",
+          "type": "VALUE"
+        },
+        {
+          "name": "Distortion",
+          "type": "VALUE"
+        },
+        {
+          "name": "Texture Rotation",
+          "type": "VECTOR"
+        },
+        {
+          "name": "Inpaint",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "Size",
+          "type": "INT"
+        },
+        {
+          "name": "Alpha Clamp",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "",
+          "type": "CUSTOM"
+        }
+      ]
+    },
+    {
+      "name": "Separate Color.001",
+      "type": "CompositorNodeSeparateColor",
+      "label": "",
+      "location": "<Vector (1596.7823, 202.2997)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Red",
+          "type": "VALUE"
+        },
+        {
+          "name": "Green",
+          "type": "VALUE"
+        },
+        {
+          "name": "Blue",
+          "type": "VALUE"
+        },
+        {
+          "name": "Alpha",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Combine Color",
+      "type": "CompositorNodeCombineColor",
+      "label": "",
+      "location": "<Vector (1941.6558, 200.6876)>",
+      "inputs": [
+        {
+          "name": "Red",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "Green",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "Blue",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "Alpha",
+          "type": "VALUE",
+          "value": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Image",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Math.001",
+      "type": "ShaderNodeMath",
+      "label": "",
+      "location": "<Vector (1759.1783, 136.0297)>",
+      "inputs": [
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 0.5
+        },
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 2.0
+        },
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Value",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Mix.002",
+      "type": "ShaderNodeMix",
+      "label": "",
+      "location": "<Vector (1398.3004, 122.1081)>",
+      "inputs": [
+        {
+          "name": "Factor",
+          "type": "VALUE",
+          "value": 1.0
+        },
+        {
+          "name": "Factor",
+          "type": "VECTOR",
+          "value": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        {
+          "name": "A",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "B",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "A",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "B",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "A",
+          "type": "RGBA",
+          "value": [
+            0.5,
+            0.5,
+            0.5,
+            1.0
+          ]
+        },
+        {
+          "name": "B",
+          "type": "RGBA",
+          "value": [
+            0.5,
+            0.5,
+            0.5,
+            1.0
+          ]
+        },
+        {
+          "name": "A",
+          "type": "ROTATION",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        },
+        {
+          "name": "B",
+          "type": "ROTATION",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Result",
+          "type": "VALUE"
+        },
+        {
+          "name": "Result",
+          "type": "VECTOR"
+        },
+        {
+          "name": "Result",
+          "type": "RGBA"
+        },
+        {
+          "name": "Result",
+          "type": "ROTATION"
+        }
+      ]
+    },
+    {
+      "name": "Group",
+      "type": "CompositorNodeGroup",
+      "label": "",
+      "location": "<Vector (-220.3722, -612.8215)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929,
+            1.0
+          ]
+        },
+        {
+          "name": "Clip Input",
+          "type": "BOOLEAN",
+          "value": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Vector",
+          "type": "VECTOR"
+        }
+      ],
+      "group_tree": "MP_Aspect_Module"
+    },
+    {
+      "name": "Vector Rotate",
+      "type": "ShaderNodeVectorRotate",
+      "label": "",
+      "location": "<Vector (-112.8518, 81.0671)>",
+      "inputs": [
+        {
+          "name": "Vector",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Center",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Axis",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "name": "Angle",
+          "type": "VALUE",
+          "value": 1.8011797666549683
+        },
+        {
+          "name": "Rotation",
+          "type": "VECTOR",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Vector",
+          "type": "VECTOR"
+        }
+      ]
+    },
+    {
+      "name": "Inpaint.001",
+      "type": "CompositorNodeInpaint",
+      "label": "",
+      "location": "<Vector (2500.9653, 42.4598)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "name": "Size",
+          "type": "INT",
+          "value": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Image",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Mix.003",
+      "type": "ShaderNodeMix",
+      "label": "",
+      "location": "<Vector (2701.6038, 237.5059)>",
+      "inputs": [
+        {
+          "name": "Factor",
+          "type": "VALUE",
+          "value": 0.5
+        },
+        {
+          "name": "Factor",
+          "type": "VECTOR",
+          "value": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        {
+          "name": "A",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "B",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "A",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "B",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "A",
+          "type": "RGBA",
+          "value": [
+            0.5,
+            0.5,
+            0.5,
+            1.0
+          ]
+        },
+        {
+          "name": "B",
+          "type": "RGBA",
+          "value": [
+            0.5,
+            0.5,
+            0.5,
+            1.0
+          ]
+        },
+        {
+          "name": "A",
+          "type": "ROTATION",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        },
+        {
+          "name": "B",
+          "type": "ROTATION",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Result",
+          "type": "VALUE"
+        },
+        {
+          "name": "Result",
+          "type": "VECTOR"
+        },
+        {
+          "name": "Result",
+          "type": "RGBA"
+        },
+        {
+          "name": "Result",
+          "type": "ROTATION"
+        }
+      ]
+    },
+    {
+      "name": "Separate Color",
+      "type": "CompositorNodeSeparateColor",
+      "label": "",
+      "location": "<Vector (2197.1299, -343.1420)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Red",
+          "type": "VALUE"
+        },
+        {
+          "name": "Green",
+          "type": "VALUE"
+        },
+        {
+          "name": "Blue",
+          "type": "VALUE"
+        },
+        {
+          "name": "Alpha",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "Reroute.007",
+      "type": "NodeReroute",
+      "label": "",
+      "location": "<Vector (2050.7603, -119.8004)>",
+      "inputs": [
+        {
+          "name": "Input",
+          "type": "RGBA",
+          "value": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Output",
+          "type": "RGBA"
+        }
+      ]
+    },
+    {
+      "name": "Mix.004",
+      "type": "ShaderNodeMix",
+      "label": "",
+      "location": "<Vector (2881.8521, 237.5059)>",
+      "inputs": [
+        {
+          "name": "Factor",
+          "type": "VALUE",
+          "value": 0.5
+        },
+        {
+          "name": "Factor",
+          "type": "VECTOR",
+          "value": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        {
+          "name": "A",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "B",
+          "type": "VALUE",
+          "value": 0.0
+        },
+        {
+          "name": "A",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "B",
+          "type": "VECTOR",
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "A",
+          "type": "RGBA",
+          "value": [
+            0.5,
+            0.5,
+            0.5,
+            1.0
+          ]
+        },
+        {
+          "name": "B",
+          "type": "RGBA",
+          "value": [
+            0.5,
+            0.5,
+            0.5,
+            1.0
+          ]
+        },
+        {
+          "name": "A",
+          "type": "ROTATION",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        },
+        {
+          "name": "B",
+          "type": "ROTATION",
+          "value": "<Euler (x=0.0000, y=0.0000, z=0.0000), order='XYZ'>"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Result",
+          "type": "VALUE"
+        },
+        {
+          "name": "Result",
+          "type": "VECTOR"
+        },
+        {
+          "name": "Result",
+          "type": "RGBA"
+        },
+        {
+          "name": "Result",
+          "type": "ROTATION"
+        }
+      ]
+    },
+    {
+      "name": "Math.003",
+      "type": "ShaderNodeMath",
+      "label": "",
+      "location": "<Vector (-818.7941, -352.1353)>",
+      "inputs": [
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 0.5
+        },
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 4.0
+        },
+        {
+          "name": "Value",
+          "type": "VALUE",
+          "value": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Value",
+          "type": "VALUE"
+        }
+      ]
+    },
+    {
+      "name": "MP_ClipInput_Module",
+      "type": "CompositorNodeGroup",
+      "label": "",
+      "location": "<Vector (-675.9183, -9.8811)>",
+      "inputs": [
+        {
+          "name": "Image",
+          "type": "RGBA",
+          "value": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "name": "Clip Input",
+          "type": "BOOLEAN",
+          "value": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Image",
+          "type": "RGBA"
+        }
+      ],
+      "group_tree": "MP_ClipInput_Module"
+    }
+  ],
+  "links": [
+    {
+      "from_node": "Math",
+      "from_socket": "Value",
+      "to_node": "Noise Texture",
+      "to_socket": "W"
+    },
+    {
+      "from_node": "Vector Math",
+      "from_socket": "Vector",
+      "to_node": "Mix.001",
+      "to_socket": "A"
+    },
+    {
+      "from_node": "Reroute.003",
+      "from_socket": "Output",
+      "to_node": "Map UV",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Reroute",
+      "from_socket": "Output",
+      "to_node": "Math",
+      "to_socket": "Value"
+    },
+    {
+      "from_node": "Reroute.014",
+      "from_socket": "Output",
+      "to_node": "Noise Texture",
+      "to_socket": "Scale"
+    },
+    {
+      "from_node": "Reroute.015",
+      "from_socket": "Output",
+      "to_node": "Map Range",
+      "to_socket": "Value"
+    },
+    {
+      "from_node": "Map Range",
+      "from_socket": "Result",
+      "to_node": "Mix",
+      "to_socket": "Factor"
+    },
+    {
+      "from_node": "Reroute.010",
+      "from_socket": "Output",
+      "to_node": "Noise Texture",
+      "to_socket": "Detail"
+    },
+    {
+      "from_node": "Reroute.019",
+      "from_socket": "Output",
+      "to_node": "Noise Texture",
+      "to_socket": "Roughness"
+    },
+    {
+      "from_node": "Reroute.016",
+      "from_socket": "Output",
+      "to_node": "Noise Texture",
+      "to_socket": "Lacunarity"
+    },
+    {
+      "from_node": "Reroute.012",
+      "from_socket": "Output",
+      "to_node": "Noise Texture",
+      "to_socket": "Distortion"
+    },
+    {
+      "from_node": "Reroute.001",
+      "from_socket": "Output",
+      "to_node": "Image Coordinates",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Image Coordinates",
+      "from_socket": "Uniform",
+      "to_node": "Mix",
+      "to_socket": "A"
+    },
+    {
+      "from_node": "Reroute.013",
+      "from_socket": "Output",
+      "to_node": "Reroute.001",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Reroute.011",
+      "from_socket": "Output",
+      "to_node": "Reroute.002",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Reroute.004",
+      "from_socket": "Output",
+      "to_node": "Reroute.003",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Reroute.001",
+      "from_socket": "Output",
+      "to_node": "Reroute.004",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Reroute.009",
+      "from_socket": "Output",
+      "to_node": "Reroute.005",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Reroute.002",
+      "from_socket": "Output",
+      "to_node": "Reroute.006",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Reroute.008",
+      "from_socket": "Output",
+      "to_node": "Reroute.009",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Mix",
+      "from_socket": "Result",
+      "to_node": "Vector Math",
+      "to_socket": "Vector"
+    },
+    {
+      "from_node": "Vector Rotate",
+      "from_socket": "Vector",
+      "to_node": "Noise Texture",
+      "to_socket": "Vector"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Jitter Speed",
+      "to_node": "Reroute",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Detail",
+      "to_node": "Reroute.010",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Disable",
+      "to_node": "Reroute.011",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Distortion",
+      "to_node": "Reroute.012",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Scale",
+      "to_node": "Reroute.014",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Paint Strength",
+      "to_node": "Reroute.015",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Lacunarity",
+      "to_node": "Reroute.016",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Roughness",
+      "to_node": "Reroute.019",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Image",
+      "to_node": "Switch",
+      "to_socket": "False"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Disable",
+      "to_node": "Switch",
+      "to_socket": "Switch"
+    },
+    {
+      "from_node": "MP_ClipInput_Module",
+      "from_socket": "Image",
+      "to_node": "Reroute.013",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Image",
+      "to_node": "Reroute.008",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Reroute.007",
+      "from_socket": "Output",
+      "to_node": "Switch.001",
+      "to_socket": "True"
+    },
+    {
+      "from_node": "Reroute.006",
+      "from_socket": "Output",
+      "to_node": "Switch.001",
+      "to_socket": "Switch"
+    },
+    {
+      "from_node": "Switch.001",
+      "from_socket": "Output",
+      "to_node": "Group Output",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Map Range.001",
+      "from_socket": "Result",
+      "to_node": "Set Alpha",
+      "to_socket": "Alpha"
+    },
+    {
+      "from_node": "Map UV",
+      "from_socket": "Image",
+      "to_node": "Map Range.001",
+      "to_socket": "Value"
+    },
+    {
+      "from_node": "Group Input.001",
+      "from_socket": "Alpha Clamp",
+      "to_node": "Switch.002",
+      "to_socket": "Switch"
+    },
+    {
+      "from_node": "Separate Color.001",
+      "from_socket": "Red",
+      "to_node": "Combine Color",
+      "to_socket": "Red"
+    },
+    {
+      "from_node": "Separate Color.001",
+      "from_socket": "Green",
+      "to_node": "Combine Color",
+      "to_socket": "Green"
+    },
+    {
+      "from_node": "Separate Color.001",
+      "from_socket": "Blue",
+      "to_node": "Combine Color",
+      "to_socket": "Blue"
+    },
+    {
+      "from_node": "Math.001",
+      "from_socket": "Value",
+      "to_node": "Combine Color",
+      "to_socket": "Alpha"
+    },
+    {
+      "from_node": "Separate Color.001",
+      "from_socket": "Alpha",
+      "to_node": "Math.001",
+      "to_socket": "Value"
+    },
+    {
+      "from_node": "Map UV",
+      "from_socket": "Image",
+      "to_node": "Mix.002",
+      "to_socket": "A"
+    },
+    {
+      "from_node": "Map UV",
+      "from_socket": "Image",
+      "to_node": "Mix.002",
+      "to_socket": "B"
+    },
+    {
+      "from_node": "Mix.002",
+      "from_socket": "Result",
+      "to_node": "Separate Color.001",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Mix.002",
+      "from_socket": "Result",
+      "to_node": "Set Alpha",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Group",
+      "from_socket": "Vector",
+      "to_node": "Vector Math",
+      "to_socket": "Vector"
+    },
+    {
+      "from_node": "Reroute.013",
+      "from_socket": "Output",
+      "to_node": "Group",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Noise Texture",
+      "from_socket": "Color",
+      "to_node": "Mix",
+      "to_socket": "B"
+    },
+    {
+      "from_node": "Mix.001",
+      "from_socket": "Result",
+      "to_node": "Map UV",
+      "to_socket": "UV"
+    },
+    {
+      "from_node": "Image Coordinates",
+      "from_socket": "Uniform",
+      "to_node": "Vector Rotate",
+      "to_socket": "Vector"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Texture Rotation",
+      "to_node": "Vector Rotate",
+      "to_socket": "Rotation"
+    },
+    {
+      "from_node": "Set Alpha",
+      "from_socket": "Image",
+      "to_node": "Switch.002",
+      "to_socket": "True"
+    },
+    {
+      "from_node": "Combine Color",
+      "from_socket": "Image",
+      "to_node": "Switch.002",
+      "to_socket": "False"
+    },
+    {
+      "from_node": "Switch.002",
+      "from_socket": "Output",
+      "to_node": "Inpaint.001",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Switch.002",
+      "from_socket": "Output",
+      "to_node": "Mix.003",
+      "to_socket": "A"
+    },
+    {
+      "from_node": "Inpaint.001",
+      "from_socket": "Image",
+      "to_node": "Mix.003",
+      "to_socket": "B"
+    },
+    {
+      "from_node": "Reroute.005",
+      "from_socket": "Output",
+      "to_node": "Reroute.007",
+      "to_socket": "Input"
+    },
+    {
+      "from_node": "Reroute.007",
+      "from_socket": "Output",
+      "to_node": "Separate Color",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Separate Color",
+      "from_socket": "Alpha",
+      "to_node": "Mix.003",
+      "to_socket": "Factor"
+    },
+    {
+      "from_node": "Group Input.001",
+      "from_socket": "Size",
+      "to_node": "Inpaint.001",
+      "to_socket": "Size"
+    },
+    {
+      "from_node": "Switch.002",
+      "from_socket": "Output",
+      "to_node": "Mix.004",
+      "to_socket": "A"
+    },
+    {
+      "from_node": "Group Input.001",
+      "from_socket": "Inpaint",
+      "to_node": "Mix.004",
+      "to_socket": "Factor"
+    },
+    {
+      "from_node": "Math.003",
+      "from_socket": "Value",
+      "to_node": "Math",
+      "to_socket": "Value"
+    },
+    {
+      "from_node": "Scene Time",
+      "from_socket": "Frame",
+      "to_node": "Math.003",
+      "to_socket": "Value"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Jitter Frames",
+      "to_node": "Math.003",
+      "to_socket": "Value"
+    },
+    {
+      "from_node": "Switch",
+      "from_socket": "Output",
+      "to_node": "MP_ClipInput_Module",
+      "to_socket": "Image"
+    },
+    {
+      "from_node": "Group Input",
+      "from_socket": "Clip Input",
+      "to_node": "MP_ClipInput_Module",
+      "to_socket": "Clip Input"
+    },
+    {
+      "from_node": "Mix.003",
+      "from_socket": "Result",
+      "to_node": "Mix.004",
+      "to_socket": "B"
+    },
+    {
+      "from_node": "Mix.004",
+      "from_socket": "Result",
+      "to_node": "Switch.001",
+      "to_socket": "False"
+    }
+  ]
+}

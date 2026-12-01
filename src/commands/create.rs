@@ -8,7 +8,8 @@ use crate::commands::CmdError;
 use crate::config::{self, Link};
 #[cfg(windows)]
 use crate::shortcut;
-use crate::{icon, resolve};
+use crate::icon::{self, is_url};
+use crate::resolve;
 
 /// Parsed inputs for a create operation, usable from CLI and TUI alike.
 #[derive(Clone, Debug)]
@@ -145,7 +146,9 @@ pub fn run(params: CreateParams) -> Result<(), CmdError> {
     let icon_src = params
         .icon
         .ok_or_else(|| CmdError::Invalid("icon is required".to_string()))?;
-    if !icon_src.is_file() {
+    // A URL icon is downloaded during `icon::prepare`; only local paths must
+    // exist on disk ahead of time.
+    if !is_url(&icon_src) && !icon_src.is_file() {
         return Err(CmdError::Invalid(format!(
             "icon file does not exist: {}",
             icon_src.display()
