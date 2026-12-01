@@ -156,9 +156,9 @@ mod win {
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
-    use windows::core::{GUID, PWSTR};
+    use windows::core::{GUID, HSTRING, PWSTR};
     use windows::Win32::Foundation::{
-        CloseHandle, GetLastError, HWND, INVALID_HANDLE_VALUE, LPARAM, RECT, TRUE,
+        CloseHandle, GetLastError, HWND, INVALID_HANDLE_VALUE, LPARAM, RECT, TRUE, WPARAM,
     };
     use windows::Win32::System::Com::StructuredStorage::{
         PropVariantClear, PROPVARIANT, PROPVARIANT_0_0_0,
@@ -176,7 +176,9 @@ mod win {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetClassNameW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-        GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
+        GetWindowThreadProcessId, HICON, ICON_BIG, ICON_SMALL, ICON_SMALL2, IsWindowVisible,
+        LoadImageW, SendMessageTimeoutW, SetForegroundWindow, ShowWindow, IMAGE_ICON,
+        LR_LOADFROMFILE, SMTO_ABORTIFHUNG, SW_RESTORE, WM_SETICON,
     };
 
     /// Known property-store format id for AppUserModel properties.
@@ -670,9 +672,64 @@ mod win {
         }
     }
 
+    /// Install the link's icon as the window's own icon. AppUserModel
+    /// properties change the taskbar button, but the small icon in the title
+    /// bar (and the one Alt+Tab can show for a window) is a separate HICON set
+    /// with `WM_SETICON`. A multi-size ICO carries 16/32 px entries, so load
+    /// explicit sizes rather than relying on the shell to pick one.
+    ///
+    /// `SendMessageTimeout` avoids hanging the launcher when the target window
+    /// is busy; `ICON_SMALL2` covers the Alt+Tab representation on newer
+    /// Windows. The loaded icons are left alive because the window keeps
+    /// referencing them for its lifetime.
+    fn set_window_icon(hwnd: HWND, icon_path: &Path) -> Result<(), WindowError> {
+        let path = HSTRING::from(icon_path.to_string_lossy().as_ref());
+        let load = |size: i32| -> Result<HICON, WindowError> {
+            let handle =
+                unsafe { LoadImageW(None, &path, IMAGE_ICON, size, size, LR_LOADFROMFILE) }
+                    .map_err(|err| WindowError::System(format!("LoadImageW({size}): {err:?}")))?;
+            if handle.0.is_null() {
+                return Err(WindowError::System(format!(
+                    "LoadImageW({size}) returned a null icon"
+                )));
+            }
+            Ok(HICON(handle.0))
+        };
+
+        let small = load(16)?;
+        let big = load(32)?;
+
+        for &(which, icon) in &[
+            (ICON_SMALL, small),
+            (ICON_BIG, big),
+            (ICON_SMALL2, small),
+        ] {
+            let mut result: usize = 0;
+            let ret = unsafe {
+                SendMessageTimeoutW(
+                    hwnd,
+                    WM_SETICON,
+                    WPARAM(which as usize),
+                    LPARAM(icon.0 as isize),
+                    SMTO_ABORTIFHUNG,
+                    2_000,
+                    Some(&mut result),
+                )
+            };
+            if ret.0 == 0 {
+                return Err(WindowError::System(format!(
+                    "SendMessageTimeoutW(WM_SETICON, {which}) failed"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Set all four AppUserModel window properties together. The last three
     /// are a pair/group: setting RelaunchIconResource alone is ignored by
-    /// Windows, so every call writes all of them and commits once.
+    /// Windows, so every call writes all of them and commits once. The window's
+    /// own icon is stamped as well so the title bar and Alt+Tab match the
+    /// taskbar button.
     pub fn set_taskbar_identity(
         hwnd: isize,
         app_id: &str,
@@ -735,6 +792,7 @@ mod win {
             // values have been set before committing.
             unsafe { store.Commit() }
                 .map_err(|err| WindowError::System(format!("IPropertyStore::Commit: {err:?}")))?;
+            set_window_icon(HWND(hwnd as *mut std::ffi::c_void), icon_path)?;
             Ok(())
         })();
 
