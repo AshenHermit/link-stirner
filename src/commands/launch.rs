@@ -69,11 +69,19 @@ fn conhost_command(exe: &str, args: &str) -> String {
     }
 }
 
-/// Keep re-stamping for a few seconds: some apps (notably Fresh) reset their
-/// AppID well after their window appears, overwriting early stamps. A short
-/// bounded retry loop wins once the app has finished its own initialization.
+/// Initial burst of re-stamps: some apps (notably Fresh) reset their AppID
+/// and window icons well after the window appears, so we re-stamp for a few
+/// seconds until they finish their own initialization.
 const STAMP_ATTEMPTS: usize = 16;
 const STAMP_RETRY_DELAY_MS: u64 = 500;
+
+/// A window can rewrite its icon/AUMID again whenever it is re-created — for
+/// example a single-instance app reopening the same window, or an app that
+/// re-initialises after being restored. A single launch-time stamp then loses
+/// to the app's own default. A detached watchdog keeps re-applying the identity
+/// while the window is alive and exits once it closes, so the Alt+Tab and
+/// taskbar icons stay custom across repeated reopens.
+const WATCHDOG_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
 
 fn stamp_with_retry<S, W>(stamp: S, mut wait: W) -> Result<(), CmdError>
 where
@@ -173,7 +181,64 @@ pub fn run(id: &str) -> Result<(), CmdError> {
                 .map_err(CmdError::from)
         },
         |ms| std::thread::sleep(std::time::Duration::from_millis(ms)),
-    )
+    )?;
+
+    // Capture the owner PID now, while we know the discovered HWND is the
+    // target window. The watchdog later requires the same PID, so a recycled
+    // HWND handed to an unrelated app cannot be stamped by mistake.
+    let owner_pid = crate::window::window_owner_pid(hwnd);
+
+    // Keep re-applying the identity while the app window lives. The launcher
+    // process intentionally stays alive for this: Rust terminates on `main`
+    // return, which would kill any detached thread, so the watchdog runs
+    // inline. It exits as soon as the window closes, letting `main` return.
+    let job = WatchdogJob {
+        hwnd,
+        owner_pid,
+        app_id: link.app_id,
+        icon: link.icon,
+        command,
+        display_name: link.name,
+    };
+    run_watchdog(job);
+    Ok(())
+}
+
+/// Owned stamping inputs passed to the watchdog thread. `hwnd` is an integer
+/// so the watchdog can outlive the launcher's own references without keeping
+/// any COM object alive across threads. `owner_pid` pins the window to the
+/// process we first discovered so a recycled handle is never re-stamped.
+struct WatchdogJob {
+    hwnd: isize,
+    owner_pid: u32,
+    app_id: String,
+    icon: std::path::PathBuf,
+    command: String,
+    display_name: String,
+}
+
+/// Re-apply the identity on a fixed interval until the window closes. Each
+/// tick first confirms the handle still belongs to the original process: if
+/// the target closed and Windows recycled the HWND to another app, or the
+/// owner PID changed, the loop stops instead of stamping a stranger's window.
+/// COM is initialised per call inside `set_taskbar_identity`, so this loop can
+/// run on the launcher's main thread safely.
+fn run_watchdog(job: WatchdogJob) {
+    use crate::window::is_own_window;
+    loop {
+        std::thread::sleep(WATCHDOG_INTERVAL);
+        if !is_own_window(job.hwnd, job.owner_pid) {
+            return;
+        }
+        // Ignore transient failures (app busy, COM hiccup): the next tick retries.
+        let _ = set_taskbar_identity(
+            job.hwnd,
+            &job.app_id,
+            &job.icon,
+            &job.command,
+            &job.display_name,
+        );
+    }
 }
 
 /// Relaunch command used when stamping a window already owned by a running

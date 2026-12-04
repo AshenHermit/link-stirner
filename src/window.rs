@@ -148,6 +148,19 @@ pub fn set_taskbar_identity(
     ))
 }
 
+/// Whether a window handle still refers to a live window owned by `pid`. Off
+/// Windows, nothing can be watched, so the watchdog stops immediately.
+#[cfg(not(windows))]
+pub fn is_own_window(_hwnd: isize, _pid: u32) -> bool {
+    false
+}
+
+/// Owner PID of a window handle. Off Windows this is always 0.
+#[cfg(not(windows))]
+pub fn window_owner_pid(_hwnd: isize) -> u32 {
+    0
+}
+
 #[cfg(windows)]
 mod win {
     use super::{is_descendant, ProcessEntry, WindowError};
@@ -176,7 +189,8 @@ mod win {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetClassNameW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-        GetWindowThreadProcessId, HICON, ICON_BIG, ICON_SMALL, ICON_SMALL2, IsWindowVisible,
+        GetWindowThreadProcessId, HICON, ICON_BIG, ICON_SMALL, ICON_SMALL2, IsWindow,
+        IsWindowVisible,
         LoadImageW, SendMessageTimeoutW, SetForegroundWindow, ShowWindow, IMAGE_ICON,
         LR_LOADFROMFILE, SMTO_ABORTIFHUNG, SW_RESTORE, WM_SETICON,
     };
@@ -587,6 +601,41 @@ mod win {
         Ok(())
     }
 
+    /// Whether `hwnd` still refers to a live window owned by `pid`. The PID
+    /// check matters for the icon watchdog: Windows recycles HWND values, so a
+    /// bare `IsWindow` can return TRUE for an unrelated app that received the
+    /// recycled handle after the target closed. Requiring the same owner PID
+    /// (also recycled, but rarely in the same two-second window) keeps the
+    /// watchdog from stamping a stranger's window.
+    pub fn is_own_window(hwnd: isize, pid: u32) -> bool {
+        if hwnd == 0 {
+            return false;
+        }
+        let handle = HWND(hwnd as *mut std::ffi::c_void);
+        // SAFETY: IsWindow tolerates any handle value; a stale handle returns
+        // FALSE without touching memory we do not own.
+        if !unsafe { IsWindow(Some(handle)) }.as_bool() {
+            return false;
+        }
+        let mut owner = 0u32;
+        // SAFETY: non-null out param; handle validated by IsWindow just above.
+        unsafe { GetWindowThreadProcessId(handle, Some(&mut owner)) };
+        owner == pid
+    }
+
+    /// PID owning `hwnd`, captured right after discovery so the watchdog can
+    /// later confirm the handle still belongs to the same process. Returns 0
+    /// when the handle is invalid.
+    pub fn window_owner_pid(hwnd: isize) -> u32 {
+        if hwnd == 0 {
+            return 0;
+        }
+        let mut owner = 0u32;
+        // SAFETY: hwnd came from EnumWindows; the out param is non-null.
+        unsafe { GetWindowThreadProcessId(HWND(hwnd as *mut std::ffi::c_void), Some(&mut owner)) };
+        owner
+    }
+
     pub fn find_window(
         pid: u32,
         exe_path: &Path,
@@ -699,6 +748,12 @@ mod win {
         let small = load(16)?;
         let big = load(32)?;
 
+        // WM_SETICON is the only cross-process way to change a window's icon
+        // slots. The Win11 task switcher and taskbar read these slots in the
+        // WM_GETICON -> class -> exe order, so a successful WM_SETICON wins
+        // until the app itself rewrites the slot (common on window re-creation
+        // when a single-instance app reopens). The launch command therefore
+        // re-applies this on a watchdog loop; see `commands::launch`.
         for &(which, icon) in &[
             (ICON_SMALL, small),
             (ICON_BIG, big),
@@ -806,7 +861,8 @@ mod win {
 
 #[cfg(windows)]
 pub use win::{
-    find_existing_window, find_window, focus_window, set_taskbar_identity, visible_hwnds,
+    find_existing_window, find_window, focus_window, is_own_window, set_taskbar_identity,
+    visible_hwnds, window_owner_pid,
 };
 
 #[cfg(test)]
