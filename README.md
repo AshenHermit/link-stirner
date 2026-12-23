@@ -8,12 +8,14 @@
 
 *Create named desktop launchers with a distinct taskbar icon — Windows, no admin rights*
 
-[![Release](https://img.shields.io/github/v/release/AshenHermit/link-stirner?style=flat-square)](https://github.com/AshenHermit/link-stirner/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/AshenHermit/link-stirner/release.yml?style=flat-square)](https://github.com/AshenHermit/link-stirner/actions)
-[![Windows](https://img.shields.io/badge/Windows-x86__64-0078D6?style=flat-square&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
-![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
+[![Release](https://api.badges.ashen-hermit.space/api/v1/generate?_processor=eyJ2ZXJzaW9uIjoxLCJkYXRhc291cmNlcyI6W3sibmFtZSI6InNoaWVsZHMiLCJ1cmwiOiJodHRwczovL2ltZy5zaGllbGRzLmlvL2dpdGh1Yi92L3JlbGVhc2UvQXNoZW5IZXJtaXQvbGluay1zdGlybmVyP3N0eWxlPWZsYXQtc3F1YXJlIn1dLCJjb2RlIjoibGV0IHRhZ05hbWUgPSBBcnJheS5mcm9tKGRhdGFzb3VyY2VzW1wic2hpZWxkc1wiXS5yb290LmdldEVsZW1lbnRzQnlUYWdOYW1lKFwidGV4dFwiKSkucG9wKCkudGV4dENvbnRlbnQ7IiwiZXhwcmVzc2lvbk1vZGUiOnsidGV4dCI6dHJ1ZX0sImV4cHJlc3Npb25zIjp7InRleHQiOiJgcmVsZWFzZTogJHt0YWdOYW1lfWAifX0&animation=idle&color=%234e4e4e&format=webp&gradient=none&height=60&opacity=1&template=dna-badge&text=text&textColor=%23e9e9e9)](https://github.com/AshenHermit/link-stirner/releases)
+[![Build](https://api.badges.ashen-hermit.space/api/v1/generate?_processor=eyJ2ZXJzaW9uIjoxLCJkYXRhc291cmNlcyI6W3sibmFtZSI6InNoaWVsZHMiLCJ1cmwiOiJodHRwczovL2ltZy5zaGllbGRzLmlvL2dpdGh1Yi9hY3Rpb25zL3dvcmtmbG93L3N0YXR1cy9Bc2hlbkhlcm1pdC9saW5rLXN0aXJuZXIvcmVsZWFzZS55bWw_c3R5bGU9ZmxhdC1zcXVhcmUifV0sImNvZGUiOiJsZXQgZGVwbG95U3RhdGUgPSBkYXRhc291cmNlc1tcInNoaWVsZHNcIl0ucm9vdC5nZXRFbGVtZW50c0J5VGFnTmFtZShcInRleHRcIilbMV0udGV4dENvbnRlbnQ7XG5sZXQgYW5pbWF0aW9uID0gXCJ3aGVlbC1zcGluXCI7XG5sZXQgaW5kaWNhdG9yQ29sb3IgPSBcIiNBNkZGN0RcIjtcbmlmIChkZXBsb3lTdGF0ZSA9PSBcImZhaWxpbmdcIil7XG5cdGFuaW1hdGlvbiA9IFwid2hlZWwtc3Bpbi1nbGl0Y2hcIjtcblx0aW5kaWNhdG9yQ29sb3IgPSBcIiNGRjRDNzJcIjtcbn1cbmVsc2UgaWYgKGRlcGxveVN0YXRlID09IFwicnVubmluZ1wiIHx8IGRlcGxveVN0YXRlID09IFwicGVuZGluZ1wiKXtcblx0YW5pbWF0aW9uID0gXCJ3aGVlbC1zcGluLWZhc3RcIjtcblx0aW5kaWNhdG9yQ29sb3IgPSBcIiNGRkJENEVcIjtcbn1cbmVsc2UgaWYgKGRlcGxveVN0YXRlID09IFwiY2FuY2VsbGVkXCIgfHwgZGVwbG95U3RhdGUgPT0gXCJza2lwcGVkXCIgfHwgZGVwbG95U3RhdGUgPT0gXCJ1bmtub3duXCIpe1xuXHRhbmltYXRpb24gPSBcIndoZWVsLXN0aWxsXCI7XG5cdGluZGljYXRvckNvbG9yID0gXCIjNTU1XCI7XG59IiwiZXhwcmVzc2lvbk1vZGUiOnsidGV4dCI6dHJ1ZSwiYW5pbWF0aW9uIjp0cnVlLCJpbmRpY2F0b3JDb2xvciI6dHJ1ZX0sImV4cHJlc3Npb25zIjp7InRleHQiOiJgYnVpbGQ6ICR7ZGVwbG95U3RhdGV9YCIsImFuaW1hdGlvbiI6ImFuaW1hdGlvbiIsImluZGljYXRvckNvbG9yIjoiaW5kaWNhdG9yQ29sb3IifX0&animation=none&format=gif&frameColor=%23494949&height=60&indicatorColor=%23A6FF7D&jitter=no&template=washing-machine-badge&text=text&textColor=%23e8e6df)](https://github.com/AshenHermit/link-stirner/actions)
+[![Windows](https://api.badges.ashen-hermit.space/api/v1/generate?animation=jitter&color=%23867ec1&earsPosition=center&format=webp&height=60&left=Windows&right=x86_64&template=garrison-cat-badge&textColor=%23e8e6df)](https://www.microsoft.com/windows)
+![License: MIT](https://api.badges.ashen-hermit.space/api/v1/generate?format=png&height=200&template=berserk&text=LICENSE%3A+MIT&textColor=%23000000)
 
 [Features](#features) • [Installation](#installation) • [Interactive mode](#interactive-mode) • [CLI](#cli) • [Troubleshooting](#troubleshooting)
+
+<img src="docs/output.webp" style="image-rendering: pixelated;" alt="screenshot" height="400" />
 
 </div>
 
