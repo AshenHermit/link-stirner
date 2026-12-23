@@ -17,7 +17,7 @@
 
 </div>
 
-`stirlink` turns any command into a Desktop shortcut with its **own icon and its own taskbar button**. Click it — your app opens with a separate, custom-branded taskbar identity. No admin rights, no PATH changes, no background daemon.
+`stirlink` turns any command into a Desktop shortcut with its **own icon and its own taskbar button**. Click it — your app opens with a separate, custom-branded taskbar identity. No admin rights, no PATH changes.
 
 **Just run `stirlink` with no arguments.** Interactive menu guides you through creating and managing launchers. CLI exists for scripting.
 

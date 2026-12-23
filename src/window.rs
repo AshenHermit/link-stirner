@@ -191,8 +191,9 @@ mod win {
         EnumWindows, GetClassNameW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
         GetWindowThreadProcessId, HICON, ICON_BIG, ICON_SMALL, ICON_SMALL2, IsWindow,
         IsWindowVisible,
-        LoadImageW, SendMessageTimeoutW, SetForegroundWindow, ShowWindow, IMAGE_ICON,
-        LR_LOADFROMFILE, SMTO_ABORTIFHUNG, SW_RESTORE, WM_SETICON,
+        LoadImageW, SendMessageTimeoutW, SetClassLongPtrW, SetForegroundWindow, ShowWindow,
+        GCLP_HICON, GCLP_HICONSM, IMAGE_ICON, LR_LOADFROMFILE, SMTO_ABORTIFHUNG, SW_RESTORE,
+        WM_SETICON,
     };
 
     /// Known property-store format id for AppUserModel properties.
@@ -776,6 +777,22 @@ mod win {
                     "SendMessageTimeoutW(WM_SETICON, {which}) failed"
                 )));
             }
+        }
+
+        // Window-class icons. Tools like FancyWM draw a window's tile icon by
+        // reading `GetClassLongPtr(GCL_HICON)` / `GCL_HICONSM` from the class
+        // (FancyWM/Utilities/WindowExtensions.cs `GetIcon`), NOT the window's
+        // WM_GETICON slots. WM_SETICON above only touches the per-window icon,
+        // so the class slot would fall back to the exe icon and FancyWM would
+        // keep showing the app's default. Stamp the class too so every reader
+        // (taskbar, Alt+Tab, FancyWM tiles) agrees.
+        //
+        // SAFETY: hwnd is a live handle from EnumWindows; the returned previous
+        // class icon is intentionally dropped. A zero return just means the
+        // class had no icon set before, which is not an error.
+        unsafe {
+            SetClassLongPtrW(hwnd, GCLP_HICON, big.0 as isize);
+            SetClassLongPtrW(hwnd, GCLP_HICONSM, small.0 as isize);
         }
         Ok(())
     }
